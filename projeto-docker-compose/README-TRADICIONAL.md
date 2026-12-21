@@ -797,6 +797,72 @@ sudo systemctl restart apache2
 | `Vite manifest not found` | Faltam os activos compilados em `n-lab/public/build/` | Entre em `n-lab/` e execute `npm install && npm run build` |
 | Porta `8080`, `3306` ou `6379` já em uso | Containers Docker ainda em execução | Execute `docker compose down` na pasta `projeto-docker-compose/` ou verifique com `sudo ss -tulpn \| grep -E ':(8080\|3306\|6379)'` |
 
+### Correcção de permissões de acesso ao projecto com ACL
+
+**Problema observado**
+
+- O Apache executa sob o utilizador `www-data`.
+- O projecto Laravel encontra-se em `/home/vasconcelos/develop/projeto-docker-compose/projeto-docker-compose/n-lab`.
+- O directório `/home/vasconcelos` apresentava permissões `drwxr-x---`, impedindo o utilizador `www-data` de o atravessar.
+- O Apache devolveu `403 Forbidden` ao aceder a `http://localhost:8080/estado-servicos`.
+- A configuração do VirtualHost era sintacticamente válida e o `DocumentRoot` apontava para `n-lab/public`.
+- O utilitário `setfacl` já estava instalado em `/usr/bin/setfacl`.
+
+**Procedimento de correcção**
+
+Primeiro, confirme a disponibilidade do utilitário `setfacl`:
+
+```bash
+which setfacl
+```
+
+De seguida, conceda ao utilizador `www-data` apenas permissão de travessia (`--x`) nos directórios pai até ao projecto:
+
+```bash
+sudo setfacl -m u:www-data:--x /home/vasconcelos
+
+sudo setfacl -m u:www-data:--x /home/vasconcelos/develop
+
+sudo setfacl -m u:www-data:--x /home/vasconcelos/develop/projeto-docker-compose
+
+sudo setfacl -m u:www-data:--x /home/vasconcelos/develop/projeto-docker-compose/projeto-docker-compose
+```
+
+Estas entradas ACL permitem que o Apache atravesse os directórios pai para alcançar `n-lab/public`, sem conceder permissão geral de listagem do conteúdo desses directórios.
+
+Em seguida, conceda permissões de leitura e travessia à pasta pública do Laravel:
+
+```bash
+sudo setfacl -R -m u:www-data:r-X "$PROJECT_DIR/n-lab/public"
+```
+
+A permissão `r-X` concede leitura e travessia em directórios, aplicando permissão de execução apenas aos ficheiros que já sejam executáveis.
+
+*(Não utilize `chmod 777` nem alargue permissões globais fora do necessário.)*
+
+**Comandos de validação**
+
+```bash
+sudo apache2ctl configtest
+sudo systemctl restart apache2
+
+curl -i http://localhost:8080/estado-servicos
+```
+
+Verifique também o caminho completo e as permissões herdadas até ao ponto de entrada do Laravel:
+
+```bash
+namei -l "$PROJECT_DIR/n-lab/public/index.php"
+```
+
+**Resultado esperado**: o Apache consegue atravessar todos os directórios pai, ler o ficheiro `n-lab/public/index.php`, e o pedido HTTP a `http://localhost:8080/estado-servicos` deixa de devolver `403 Forbidden`.
+
+**Estado actual da validação**
+
+- `which setfacl` foi executado com sucesso e devolveu `/usr/bin/setfacl`.
+- Os comandos de correcção com `setfacl` acima foram fornecidos, mas **ainda não foi confirmado que tenham sido executados**.
+- O erro original `403 Forbidden` em `http://localhost:8080/estado-servicos` **ainda não foi confirmado como resolvido** (validação pendente).
+
 ---
 
 ## 15. Comparação: Ambiente Tradicional vs. Docker Compose
