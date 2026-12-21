@@ -619,12 +619,23 @@ sudo chmod -R ug+rwx storage bootstrap/cache
 sudo chgrp www-data .env
 sudo chmod 640 .env
 
+# Allow Docker PHP-FPM (UID 82) to read the shared .env file.
+# Preserve read access for the traditional Apache www-data group (GID 33).
+cd /home/vasconcelos/develop/projeto-docker-compose/projeto-docker-compose/n-lab
+sudo setfacl -m u:82:r .env
+
 # Opcional: garantir acesso de leitura do Apache aos directórios pai no Linux
 # (necessário apenas se o projecto estiver dentro de /home/<utilizador>)
 sudo chmod o+x "$(dirname "$PROJECT_DIR")" "$PROJECT_DIR" "$PROJECT_DIR/n-lab"
 ```
 
 **O que faz**: permite que o Apache/PHP grave logs, views compiladas e cache sem conceder permissões inseguras `777`.
+
+**Nota sobre o acesso partilhado ao `.env` (Apache e Docker)**:
+- O comando `sudo setfacl -m u:82:r .env` deve ser executado no **anfitrião Ubuntu**, e não dentro de um contentor Docker.
+- Concede permissão de leitura ao **UID 82**, utilizado pelo processo PHP-FPM dentro do contentor Docker.
+- Preserva o acesso de leitura já atribuído ao grupo `www-data` do anfitrião, permitindo que o ambiente tradicional Apache continue a ler o `.env`.
+- Esta regra é necessária porque a pasta do projecto é montada como *bind mount* no Docker e ambos os ambientes partilham o mesmo ficheiro físico `.env`.
 
 > **Alternativa rápida**: se preferir utilizar o script já existente no projecto:
 > ```bash
