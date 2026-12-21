@@ -307,10 +307,10 @@ mysql -h 127.0.0.1 -P 3306 -u laravel -psecret -e "SHOW DATABASES LIKE 'nlab_tar
 
 ### 11.1. Entrar no directório da aplicação
 
-Substitua `/caminho/para/projeto-docker-compose` pelo caminho absoluto onde clonou ou extraiu o projecto (exemplo: `/home/utilizador/projeto-docker-compose`):
+Defina a variável `PROJECT_DIR` com o caminho absoluto do projecto (`/home/vasconcelos/develop/projeto-docker-compose/projeto-docker-compose`) e entre na pasta `n-lab/`:
 
 ```bash
-PROJECT_DIR="/caminho/para/projeto-docker-compose"
+PROJECT_DIR="/home/vasconcelos/develop/projeto-docker-compose/projeto-docker-compose"
 cd "$PROJECT_DIR/n-lab"
 ```
 
@@ -467,7 +467,7 @@ grep -qxF 'Listen 8080' /etc/apache2/ports.conf || echo 'Listen 8080' | sudo tee
 
 ### 12.2. Criar o ficheiro de VirtualHost `nlab-tarefas.conf`
 
-Substitua `/caminho/para/projeto-docker-compose` pelo caminho real (se manteve a variável `PROJECT_DIR` aberta no mesmo terminal, o comando abaixo substitui automaticamente):
+O comando abaixo utiliza `/home/vasconcelos/develop/projeto-docker-compose/projeto-docker-compose` através da variável `PROJECT_DIR` definida na secção 11.1 (se manteve a variável aberta no mesmo terminal, a substituição é automática):
 
 ```bash
 sudo tee /etc/apache2/sites-available/nlab-tarefas.conf > /dev/null <<EOF
