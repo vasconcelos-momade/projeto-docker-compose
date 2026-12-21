@@ -4,8 +4,6 @@ Este documento descreve, passo a passo, como instalar, configurar, executar e te
 
 O objectivo é servir de base prática para a **comparação académica** entre a instalação tradicional directamente no sistema operativo anfitrião e a arquitectura em containers documentada em `README.md` e `docker-compose.yml`.
 
-> **Nota de integridade**: este guia **não** altera `docker-compose.yml`, os Dockerfiles, os nomes dos serviços/containers, a estrutura da Figura 17 nem os dados da aplicação. Todas as configurações do ambiente tradicional ficam separadas das configurações Docker.
-
 ---
 
 ## 1. Arquitectura do Ambiente Tradicional
@@ -318,27 +316,47 @@ cd "$PROJECT_DIR/n-lab"
 
 ### 11.2. Fazer cópia de segurança do `.env` existente (antes de alterar)
 
-**Nunca sobrescreva um ficheiro `.env` existente sem salvaguarda.**
+**Nunca sobrescreva um ficheiro `.env` ou uma cópia de segurança existente sem confirmação.**
+
+Identifique e preserve sempre ambos os ficheiros de salvaguarda ao alternar entre ambientes:
+- `.env.docker.bak`: configuração destinada ao ambiente **Docker Compose** (com `DB_HOST=mysql_db` e `REDIS_HOST=redis`).
+- `.env.tradicional.bak`: configuração destinada ao ambiente **tradicional** (com `DB_HOST=127.0.0.1` e `REDIS_HOST=127.0.0.1`).
 
 ```bash
-# Se já existir um .env (por exemplo, configurado para Docker), crie cópia de segurança
-if [ -f .env ]; then
+# Preserva o .env actual em .env.docker.bak apenas se o backup ainda não existir
+if [ -f .env ] && [ ! -f .env.docker.bak ]; then
   cp .env .env.docker.bak
-  echo "Cópia de segurança guardada em n-lab/.env.docker.bak"
+  echo "Cópia de segurança criada em n-lab/.env.docker.bak"
+elif [ -f .env.docker.bak ]; then
+  echo "n-lab/.env.docker.bak já existe. Nenhuma sobrescrita realizada."
 fi
 
-# Copiar o modelo .env.example para o ambiente tradicional
-cp .env.example .env
+# Copiar o modelo .env.example apenas se ainda não existir .env
+if [ ! -f .env ]; then
+  cp .env.example .env
+else
+  echo "n-lab/.env já existe. Verifique antes de alterar para não perder a APP_KEY."
+fi
 ```
 
-**O que faz**: preserva a configuração Docker (se existir) em `.env.docker.bak` antes de preparar o `.env` para o ambiente tradicional.
+**O que faz**: cria a salvaguarda da configuração Docker sem sobrescrever backups já existentes e evita substituir inadvertidamente um `.env` activo.
 
-> **Como restaurar o `.env` Docker mais tarde**:
+> **Como alternar de volta para o Docker preservando ambas as configurações**:
 > ```bash
 > cd "$PROJECT_DIR/n-lab"
-> cp .env .env.tradicional.bak
-> cp .env.docker.bak .env
+>
+> # Guardar a configuração tradicional sem sobrescrever um backup anterior
+> if [ ! -f .env.tradicional.bak ]; then
+>   cp .env .env.tradicional.bak
+>   echo "Cópia de segurança criada em n-lab/.env.tradicional.bak"
+> fi
+>
+> # Restaurar o ambiente Docker apenas se o backup existir
+> if [ -f .env.docker.bak ]; then
+>   cp .env.docker.bak .env
+> fi
 > ```
+> Depois de restaurar ou alternar o `.env`, confirme sempre que a mesma `APP_KEY` foi mantida e reaplique/valide as permissões da secção 11.8.
 
 ### 11.3. Ajustar o `.env` para o ambiente tradicional (`127.0.0.1`)
 
@@ -517,8 +535,6 @@ chmod -R u+rwX public/build
   - `public/build/assets/app-Bt3gUtvL.js`
 - Tempo de compilação: `2.69` segundos.
 
-> **Nota de rigor**: o sucesso de `npm run build` **não** significa que `npm install` tenha sido concluído com êxito. Os comandos de correcção de permissões acima são instruções de resolução de problemas e ainda não foi confirmado que tenham sido executados ou testados.
-
 **Causa identificada: package-lock.json pertence ao root**
 
 O diagnóstico real através de `ls -l` confirmou a origem exacta do erro:
@@ -558,21 +574,24 @@ npm install
 npm run build
 ```
 
-**Distinção dos factos**:
-- A causa foi **confirmada** pelo diagnóstico `ls -l` apresentado acima.
-- O comando específico de correcção de propriedade foi **recomendado**, mas ainda **não** foi confirmado como executado.
-- **Não** está confirmado que `npm install` tenha sido concluído com sucesso.
-- O `npm run build` observado anteriormente foi concluído com sucesso utilizando o Vite `6.4.6`, transformando `61` módulos.
+### 11.5. Verificar/gerar a chave da aplicação (`APP_KEY`)
 
-### 11.5. Gerar a chave da aplicação (`APP_KEY`)
-
-Se `APP_KEY=` estiver vazio no ficheiro `.env`:
+Verifique sempre se a `APP_KEY` já existe antes de gerar uma nova:
 
 ```bash
-php artisan key:generate
+if grep -q '^APP_KEY=$' .env; then
+    php artisan key:generate
+else
+    echo "APP_KEY já configurada. Nenhuma alteração realizada."
+fi
 ```
 
-**O que faz**: gera uma chave criptográfica segura para sessões e protecção CSRF do Laravel.
+**O que faz**: gera uma chave criptográfica segura apenas quando `APP_KEY=` estiver vazia no `.env`, preservando chaves existentes.
+
+**Notas importantes sobre a `APP_KEY`**:
+- A **mesma `APP_KEY`** deve ser preservada ao alternar entre o ambiente tradicional e o ambiente Docker Compose.
+- **Não** gere uma chave nova apenas porque mudou de Docker para tradicional ou vice-versa.
+- Substituir uma `APP_KEY` já em uso pode invalidar sessões activas e impedir a desencriptação de dados previamente criptografados.
 
 ### 11.6. Executar as migrações da base de dados (sem dados fictícios)
 
@@ -599,10 +618,10 @@ npm run build
 
 ### 11.8. Configurar permissões de ficheiros e directórios
 
-O utilizador do servidor Apache no Ubuntu é `www-data`. Pode reutilizar as mesmas regras do script `docker/php/fix-laravel-permissions.sh` ou aplicá-las explicitamente:
+Configure as permissões partilhadas entre o **Apache tradicional** (`www-data` no anfitrião Ubuntu) e o **PHP-FPM do Docker** (UID `82` no contentor), executando os comandos abaixo no **anfitrião Ubuntu** (dentro de `$PROJECT_DIR/n-lab`):
 
 ```bash
-# Garante a existência dos directórios graváveis
+# Garantir que os directórios graváveis existem
 mkdir -p \
   storage/app/public \
   storage/framework/cache/data \
@@ -611,31 +630,35 @@ mkdir -p \
   storage/logs \
   bootstrap/cache
 
-# Define grupo www-data para permitir escrita pelo Apache e pelo utilizador actual
+# Permitir escrita pelo Apache e pelo utilizador actual
 sudo chgrp -R www-data storage bootstrap/cache
 sudo chmod -R ug+rwx storage bootstrap/cache
 
-# Permissões restritas para o ficheiro .env (leitura pelo proprietário e Apache)
+# Permitir leitura do .env pelo Apache tradicional
 sudo chgrp www-data .env
 sudo chmod 640 .env
 
-# Allow Docker PHP-FPM (UID 82) to read the shared .env file.
-# Preserve read access for the traditional Apache www-data group (GID 33).
-cd /home/vasconcelos/develop/projeto-docker-compose/projeto-docker-compose/n-lab
+# Permitir leitura do .env pelo PHP-FPM do Docker (UID 82)
 sudo setfacl -m u:82:r .env
 
-# Opcional: garantir acesso de leitura do Apache aos directórios pai no Linux
-# (necessário apenas se o projecto estiver dentro de /home/<utilizador>)
-sudo chmod o+x "$(dirname "$PROJECT_DIR")" "$PROJECT_DIR" "$PROJECT_DIR/n-lab"
+# Confirmar permissões e ACL
+getfacl .env
+
+# Confirmar acesso pelo Apache
+sudo -u www-data test -r .env \
+  && echo "APACHE CONSEGUE LER .env" \
+  || echo "APACHE NÃO CONSEGUE LER .env"
 ```
 
-**O que faz**: permite que o Apache/PHP grave logs, views compiladas e cache sem conceder permissões inseguras `777`.
-
-**Nota sobre o acesso partilhado ao `.env` (Apache e Docker)**:
-- O comando `sudo setfacl -m u:82:r .env` deve ser executado no **anfitrião Ubuntu**, e não dentro de um contentor Docker.
-- Concede permissão de leitura ao **UID 82**, utilizado pelo processo PHP-FPM dentro do contentor Docker.
-- Preserva o acesso de leitura já atribuído ao grupo `www-data` do anfitrião, permitindo que o ambiente tradicional Apache continue a ler o `.env`.
-- Esta regra é necessária porque a pasta do projecto é montada como *bind mount* no Docker e ambos os ambientes partilham o mesmo ficheiro físico `.env`.
+**Explicação detalhada**:
+- `www-data` é o utilizador sob o qual o Apache executa no Ubuntu.
+- O grupo `www-data` recebe permissão de leitura (`640`) ao ficheiro `.env` para que o Apache tradicional o possa ler.
+- O **UID `82`** corresponde ao utilizador do PHP-FPM utilizado dentro do contentor Docker.
+- A entrada ACL `u:82:r` permite ao PHP-FPM do Docker ler o mesmo ficheiro físico `.env` partilhado via *bind mount* (execute o comando `setfacl` no anfitrião Ubuntu, e não dentro do contentor).
+- `chmod 640` deve ser executado **antes** de `setfacl`, pois executar `chmod` depois pode alterar a máscara ACL efectiva e bloquear o acesso.
+- **Não utilize `chmod 777`.**
+- **Não remova a ACL do UID `82`** ao alternar entre o ambiente tradicional e o Docker Compose.
+- A ACL do ficheiro `.env` **não** substitui as permissões de travessia dos directórios pai (`/home/vasconcelos`, `develop`, `projeto-docker-compose` e `projeto-docker-compose/projeto-docker-compose`); mantenha as ACLs específicas documentadas na secção 14 (**Correcção de permissões de acesso ao projecto com ACL**), sem as substituir por permissões globais inseguras.
 
 > **Alternativa rápida**: se preferir utilizar o script já existente no projecto:
 > ```bash
@@ -752,10 +775,20 @@ redis-cli ping
 php -r '$r = new Redis(); $r->connect("127.0.0.1", 6379); echo $r->ping() . PHP_EOL;'
 # Saída esperada: 1 ou +PONG
 
-# 3. Teste integrado via Apache -> Laravel -> MySQL + Redis
-curl -s http://localhost:8080/estado-servicos
-# Saída esperada: {"mysql":"ok","redis":"PONG","cache_redis":"ok"}
+# 3. Validar permissões de leitura do .env pelo Apache e ACL partilhada
+cd "$PROJECT_DIR/n-lab"
+sudo -u www-data test -r .env \
+  && echo "APACHE OK" \
+  || echo "APACHE SEM ACESSO"
+
+getfacl .env
+
+# 4. Teste integrado via Apache -> Laravel -> MySQL + Redis
+curl -i http://localhost:8080/estado-servicos
+# Saída esperada: HTTP 200 e {"mysql":"ok","redis":"PONG","cache_redis":"ok"}
 ```
+
+> **Nota sobre testes CLI vs. Apache**: comandos CLI como `php artisan migrate:status` são executados com o seu utilizador de terminal, pelo que o seu sucesso **não** garante, por si só, que o Apache (`www-data`) consiga ler o `.env` ou atravessar os directórios pai. Valide sempre também através do `sudo -u www-data test -r .env` e do pedido HTTP via `curl -i http://localhost:8080/estado-servicos`.
 
 ### 13.4. Testar a aplicação no navegador
 
@@ -798,15 +831,37 @@ sudo systemctl restart apache2
 
 | Sintoma | Causa provável | Solução |
 |---|---|---|
-| `403 Forbidden` ao abrir `http://localhost:8080` | Apache sem permissão de travessia em `/home/<utilizador>` ou `Require all granted` em falta | Execute `sudo chmod o+x` nos directórios pai até `n-lab/public` e confirme `apache2ctl configtest` |
+| `403 Forbidden` ao abrir `http://localhost:8080` | Apache sem permissão de travessia em `/home/vasconcelos` ou `Require all granted` em falta | Aplique as ACLs de travessia `setfacl -m u:www-data:--x` nos directórios pai (ver subsecção **Correcção de permissões de acesso ao projecto com ACL** abaixo) e confirme `apache2ctl configtest` |
 | `404 Not Found` em `/tarefas/create` | Módulo `rewrite` desactivado ou `AllowOverride All` ausente | Execute `sudo a2enmod rewrite && sudo systemctl restart apache2` e reveja o VirtualHost |
-| `500 Internal Server Error` ou tela branca | Falta de permissão em `storage/` ou `APP_KEY` vazia | Corrija permissões (secção 11.8), execute `php artisan key:generate` e leia `storage/logs/laravel.log` e `/var/log/apache2/nlab_tarefas_error.log` |
+| `500 Internal Server Error` ou tela branca | Falta de permissão em `storage/`, `.env` ilegível pelo Apache ou `APP_KEY` vazia | Corrija permissões (secção 11.8), verifique `APP_KEY` (secção 11.5 — não gere nova chave se já existir uma válida) e leia `storage/logs/laravel.log` e `/var/log/apache2/nlab_tarefas_error.log` |
+| `No application encryption key has been specified` | `APP_KEY` vazia/ausente, Apache (`www-data`) sem leitura do `.env` ou falta de travessia nos directórios pai | Execute os comandos de diagnóstico da subsecção **Erro `No application encryption key has been specified`** abaixo antes de alterar a chave |
 | `SQLSTATE[HY000] [2002] Connection refused` | MySQL parado ou `DB_HOST` ainda definido como `mysql_db` | Confirme `sudo systemctl status mysql` e defina `DB_HOST=127.0.0.1` em `n-lab/.env` |
 | `SQLSTATE[HY000] [1045] Access denied for user 'laravel'` | Utilizador MySQL não criado ou palavra-passe diferente | Repita a secção 10 e teste com `mysql -h 127.0.0.1 -u laravel -psecret` |
 | `Connection refused [tcp://127.0.0.1:6379]` ou erro de sessão | Redis parado ou `REDIS_HOST` ainda definido como `redis` | Confirme `sudo systemctl status redis-server`, teste `redis-cli ping` e defina `REDIS_HOST=127.0.0.1` em `n-lab/.env` |
 | `Class "Redis" not found` | Extensão `php8.3-redis` não instalada/activada no Apache | Execute `sudo apt install -y php8.3-redis && sudo phpenmod redis && sudo systemctl restart apache2` |
 | `Vite manifest not found` | Faltam os activos compilados em `n-lab/public/build/` | Entre em `n-lab/` e execute `npm install && npm run build` |
-| Porta `8080`, `3306` ou `6379` já em uso | Containers Docker ainda em execução | Execute `docker compose down` na pasta `projeto-docker-compose/` ou verifique com `sudo ss -tulpn \| grep -E ':(8080\|3306\|6379)'` |
+| Porta `8080`, `3306` ou `6379` já em uso | Containers Docker ainda em execução | Execute `docker compose down` (sem `-v`) na pasta `projeto-docker-compose/` ou verifique com `sudo ss -tulpn \| grep -E ':(8080\|3306\|6379)'` |
+
+### Erro `No application encryption key has been specified`
+
+Este erro pode ocorrer pelos seguintes motivos:
+- `APP_KEY` vazia ou ausente no ficheiro `.env`.
+- Utilizador do Apache (`www-data`) sem permissão de leitura sobre o `.env`.
+- Problemas de permissões de travessia nos directórios pai até `n-lab/`.
+
+Execute os comandos de diagnóstico abaixo a partir de `$PROJECT_DIR/n-lab`:
+
+```bash
+grep '^APP_KEY=' .env
+
+sudo -u www-data test -r .env \
+  && echo "APACHE CONSEGUE LER .env" \
+  || echo "APACHE NÃO CONSEGUE LER .env"
+
+getfacl .env
+```
+
+> **Importante**: **não** execute `php artisan key:generate` se `grep '^APP_KEY=' .env` mostrar que já existe uma chave válida configurada. Nesse caso, corrija apenas as permissões do `.env` (secção 11.8) e das ACLs dos directórios pai (subsecção abaixo).
 
 ### Correcção de permissões de acesso ao projecto com ACL
 
@@ -868,12 +923,6 @@ namei -l "$PROJECT_DIR/n-lab/public/index.php"
 
 **Resultado esperado**: o Apache consegue atravessar todos os directórios pai, ler o ficheiro `n-lab/public/index.php`, e o pedido HTTP a `http://localhost:8080/estado-servicos` deixa de devolver `403 Forbidden`.
 
-**Estado actual da validação**
-
-- `which setfacl` foi executado com sucesso e devolveu `/usr/bin/setfacl`.
-- Os comandos de correcção com `setfacl` acima foram fornecidos, mas **ainda não foi confirmado que tenham sido executados**.
-- O erro original `403 Forbidden` em `http://localhost:8080/estado-servicos` **ainda não foi confirmado como resolvido** (validação pendente).
-
 ---
 
 ## 15. Comparação: Ambiente Tradicional vs. Docker Compose
@@ -896,20 +945,28 @@ namei -l "$PROJECT_DIR/n-lab/public/index.php"
 
 ---
 
-### 15. Parar os serviços do ambiente tradicional
+## 16. Gestão e Alternância dos Serviços do Ambiente Tradicional
 
-Estes comandos param os serviços Apache, MySQL e Redis no anfitrião Ubuntu. Isto é útil ao regressar ao ambiente Docker, pois ambos os ambientes podem utilizar as mesmas portas (`8080`, `3306` e `6379`).
+Estes procedimentos evitam conflitos nas portas `8080`, `3306` e `6379` ao alternar entre o ambiente tradicional no anfitrião Ubuntu e o ambiente Docker Compose.
+
+**Parar o ambiente tradicional antes de iniciar Docker Compose:**
 
 ```bash
 sudo systemctl stop apache2
 sudo systemctl stop mysql
 sudo systemctl stop redis-server
+
+sudo systemctl is-active apache2 mysql redis-server
 ```
 
-Para confirmar que os três serviços foram parados, execute:
+**Resultado esperado**: `inactive` nos três serviços.
+
+**Iniciar novamente o ambiente tradicional:**
 
 ```bash
-sudo systemctl status apache2 mysql redis-server --no-pager
+sudo systemctl start mysql
+sudo systemctl start redis-server
+sudo systemctl start apache2
 ```
 
-O estado esperado é `inactive (dead)` para os três serviços.
+> **Aviso de segurança de dados**: ao parar o ambiente Docker antes de voltar ao ambiente tradicional, utilize `docker compose down` **sem** a opção `-v`. **Não utilize `docker compose down -v`**, pois isso pode eliminar volumes de dados persistentes.
