@@ -451,6 +451,35 @@ composer install
 - O problema é comum ao alternar entre o ambiente Docker e o ambiente tradicional, pois os ficheiros podem ter sido criados por um utilizador diferente.
 - Não utilize `chmod -R 777` nem execute `sudo composer install`.
 
+#### Correcção de permissões da pasta node_modules
+
+Durante a execução de `npm install`, pode surgir o erro `EACCES: permission denied` quando ficheiros dentro da pasta `node_modules` pertencem a outro utilizador — por exemplo, após utilizar o ambiente Docker.
+
+Para corrigir o problema no ambiente tradicional do Ubuntu, execute os seguintes comandos:
+
+```bash
+cd ~/develop/projeto-docker-compose/projeto-docker-compose/n-lab
+
+sudo chown -R "$USER":"$USER" node_modules
+
+chmod -R u+rwX node_modules
+```
+
+Em seguida, tente novamente a instalação das dependências e a compilação dos activos frontend:
+
+```bash
+npm install
+npm run build
+```
+
+**O que faz cada comando**:
+- `chown`: atribui a propriedade da pasta `node_modules` ao utilizador actual (`"$USER":"$USER"`).
+- `chmod`: concede ao proprietário permissões de leitura (`r`), escrita (`w`) e execução/travessia apropriada de directórios (`X`).
+- `npm install`: reinstala ou verifica as dependências Node.js do projecto.
+- `npm run build`: compila os activos frontend utilizando o Vite.
+
+> **Nota importante**: não execute `npm install` nem `npm run build` com `sudo`, pois isso pode criar ficheiros pertencentes ao utilizador `root` e provocar novos problemas de permissões.
+
 ### 11.5. Gerar a chave da aplicação (`APP_KEY`)
 
 Se `APP_KEY=` estiver vazio no ficheiro `.env`:
