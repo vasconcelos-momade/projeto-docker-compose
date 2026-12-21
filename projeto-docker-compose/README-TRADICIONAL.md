@@ -412,6 +412,45 @@ composer install
 - Recomenda-se executar sempre o Composer como utilizador normal, **sem `sudo`**.
 - Esta correcção aplica-se especificamente ao ambiente tradicional no Ubuntu.
 
+#### Correcção de permissões das pastas storage e bootstrap/cache
+
+Após a instalação das dependências com `composer install`, o Laravel pode apresentar erros de permissão durante a execução de `php artisan package:discover`. Isso pode acontecer quando as pastas `storage` e `bootstrap/cache` foram anteriormente utilizadas pelo Docker e pertencem a outro utilizador.
+
+O erro pode indicar que o Laravel não consegue escrever no ficheiro `storage/logs/laravel.log` ou que a pasta `bootstrap/cache` não está disponível para escrita.
+
+Para corrigir o problema, aceda à pasta da aplicação:
+
+```bash
+cd /home/vasconcelos/develop/projeto-docker-compose/projeto-docker-compose/n-lab
+```
+
+Execute os seguintes comandos:
+
+```bash
+mkdir -p storage/logs bootstrap/cache
+
+sudo chown -R "$(id -u):$(id -g)" storage bootstrap/cache
+
+chmod -R u+rwX storage bootstrap/cache
+```
+
+Depois, execute novamente:
+
+```bash
+composer install
+```
+
+**O que faz cada comando**:
+- `mkdir -p`: garante que os directórios necessários (`storage/logs` e `bootstrap/cache`) existem.
+- `chown`: atribui a propriedade desses directórios ao utilizador actual do Ubuntu (`$(id -u):$(id -g)`).
+- `chmod`: concede ao utilizador actual as permissões necessárias de leitura (`r`), escrita (`w`) e acesso/travessia de directórios (`X`).
+- `composer install`: volta a executar a geração do *autoload* e a descoberta de pacotes do Laravel (`package:discover`), sem necessidade de usar `sudo composer install`.
+
+**Notas importantes**:
+- Esta correcção destina-se ao ambiente tradicional no Ubuntu.
+- O problema é comum ao alternar entre o ambiente Docker e o ambiente tradicional, pois os ficheiros podem ter sido criados por um utilizador diferente.
+- Não utilize `chmod -R 777` nem execute `sudo composer install`.
+
 ### 11.5. Gerar a chave da aplicação (`APP_KEY`)
 
 Se `APP_KEY=` estiver vazio no ficheiro `.env`:
