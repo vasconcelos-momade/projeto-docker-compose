@@ -1,0 +1,611 @@
+# Guia de Instalação Manual (Ambiente Tradicional — Ubuntu Linux sem Docker)
+
+Este documento descreve, passo a passo, como instalar, configurar, executar e testar a aplicação **Gestor de Tarefas** (`n-lab/`) directamente no **Ubuntu Linux** (testado como referência para **Ubuntu 22.04 LTS** e **Ubuntu 24.04 LTS**), **sem Docker nem Docker Compose**.
+
+O objectivo é servir de base prática para a **comparação académica** entre a instalação tradicional directamente no sistema operativo anfitrião e a arquitectura em containers documentada em `README.md` e `docker-compose.yml`.
+
+> **Nota de integridade**: este guia **não** altera `docker-compose.yml`, os Dockerfiles, os nomes dos serviços/containers, a estrutura da Figura 17 nem os dados da aplicação. Todas as configurações do ambiente tradicional ficam separadas das configurações Docker.
+
+---
+
+## 1. Arquitectura do Ambiente Tradicional
+
+Para garantir uma comparação justa com o ambiente Docker Compose (`docker-compose.yml`), as versões dos componentes foram alinhadas com os ficheiros existentes no projecto:
+
+| Componente | Ambiente Docker (referência) | Ambiente Tradicional (Ubuntu) | Origem da versão |
+|---|---|---|---|
+| Sistema Operativo | Imagens Alpine / Debian | Ubuntu 22.04 LTS ou 24.04 LTS | Anfitrião |
+| Servidor Web | Nginx 1.27 (`nginx-server`) | Apache 2.4 (`apache2`) | Repositório oficial Ubuntu |
+| PHP | `php:8.3-fpm-alpine` (`php-env`) | PHP 8.3 + `libapache2-mod-php8.3` | PPA `ppa:ondrej/php` |
+| Extensões PHP | `pdo`, `pdo_mysql`, `mbstring`, `exif`, `pcntl`, `bcmath`, `gd`, `zip`, `intl`, `opcache`, `redis` | Mesmas 11 extensões | `docker/php/Dockerfile` |
+| Gestor PHP | `composer:2.8` | Composer 2.8 | Instalador oficial Composer |
+| Base de Dados | `mysql:8.0` (`mysql-db`, porta `3306`) | MySQL 8.0 (`mysql-server`, porta `3306`) | Repositório oficial Ubuntu |
+| Cache / Sessões | `redis:7.2-alpine` (`redis31`, porta `6379`) | Redis 7.2 (`redis-server`, porta `6379`) | Repositório oficial Redis |
+| Node.js / npm | `node:22-alpine` (`node-dev`, porta `5173`) | Node.js 22.x LTS + npm | Repositório oficial NodeSource |
+| Aplicação | Laravel `^11.31` + Blade + Vite `^6.0` | Laravel `^11.31` + Blade + Vite `^6.0` | `n-lab/composer.json` e `n-lab/package.json` |
+| URL local | `http://localhost:8080` | `http://localhost:8080` | `n-lab/.env.example` |
+
+> **Importante**: se tiver o ambiente Docker em execução na mesma máquina, pare os containers antes de iniciar os serviços tradicionais (`docker compose down`), pois ambos utilizam as portas `8080`, `3306`, `6379` e `5173`.
+
+---
+
+## 2. Pré-requisitos e Actualização do Ubuntu
+
+Execute os comandos abaixo para actualizar a lista de pacotes, instalar actualizações de segurança e adicionar utilitários essenciais (necessários para adicionar repositórios externos e descarregar o Composer).
+
+```bash
+sudo apt update && sudo apt upgrade -y
+sudo apt install -y software-properties-common curl ca-certificates gnupg lsb-release git unzip acl
+```
+
+**O que faz**:
+- `apt update && apt upgrade`: actualiza os índices e pacotes base do sistema.
+- `software-properties-common`: fornece o comando `add-apt-repository` (necessário para o PPA do PHP 8.3).
+- `curl`, `ca-certificates`, `gnupg`, `lsb-release`: permitem adicionar de forma segura os repositórios oficiais do Node.js 22 e do Redis 7.2.
+- `git` e `unzip`: exigidos pelo Composer para instalar pacotes PHP.
+
+**Resultado esperado**: conclusão sem erros de instalação.
+
+---
+
+## 3. Instalação do Servidor Web Apache 2.4
+
+O Apache 2.4 será o servidor web responsável por servir a pasta pública do Laravel (`n-lab/public`) na porta `8080`.
+
+```bash
+sudo apt install -y apache2
+apache2 -v
+```
+
+**O que faz**: instala o servidor HTTP Apache 2.4 e confirma a versão instalada.
+
+**Resultado esperado**: linha semelhante a `Server version: Apache/2.4.58 (Ubuntu)`.
+
+---
+
+## 4. Instalação do PHP 8.3 e Extensões Obrigatórias
+
+O Ubuntu 22.04 LTS traz PHP 8.1 nos repositórios padrão, pelo que é necessário adicionar o repositório **Ondřej Surý (`ppa:ondrej/php`)** para obter exactamente o **PHP 8.3** (mesma versão definida em `docker/php/Dockerfile`). No Ubuntu 24.04 LTS, o PPA também assegura disponibilidade de todas as extensões actualizadas.
+
+```bash
+sudo add-apt-repository ppa:ondrej/php -y
+sudo apt update
+
+sudo apt install -y \
+  php8.3 \
+  php8.3-cli \
+  libapache2-mod-php8.3 \
+  php8.3-common \
+  php8.3-mysql \
+  php8.3-mbstring \
+  php8.3-xml \
+  php8.3-curl \
+  php8.3-bcmath \
+  php8.3-gd \
+  php8.3-zip \
+  php8.3-intl \
+  php8.3-opcache \
+  php8.3-redis
+```
+
+**O que faz**: instala o PHP 8.3, a integração directa com o Apache (`libapache2-mod-php8.3`) e todas as extensões exigidas pelo Laravel e presentes em `docker/php/Dockerfile`.
+
+> **Nota sobre `pdo`, `exif` e `pcntl`**: no Ubuntu, a extensão `pdo` vem incluída em `php8.3-common`, `pdo_mysql` em `php8.3-mysql`, e `exif` e `pcntl` vêm compiladas/activadas nos pacotes base do PHP 8.3 (`php8.3-common` e `php8.3-cli`).
+
+Confirme a versão do PHP e todas as 11 extensões obrigatórias:
+
+```bash
+php -v
+php -m | grep -iE '^(PDO|pdo_mysql|mbstring|exif|pcntl|bcmath|gd|zip|intl|Zend OPcache|redis)$' | sort
+```
+
+**Resultado esperado**:
+- `PHP 8.3.x (cli)`
+- Presença na saída de: `bcmath`, `exif`, `gd`, `intl`, `mbstring`, `pcntl`, `PDO`, `pdo_mysql`, `redis`, `Zend OPcache`, `zip`.
+
+### 4.1. Alinhar configuração do OPcache com `docker/php/Dockerfile`
+
+No ficheiro `docker/php/Dockerfile`, o OPcache está configurado com `memory_consumption=128`, `validate_timestamps=1` e `revalidate_freq=0`. Aplique a mesma configuração no ambiente tradicional:
+
+```bash
+sudo tee /etc/php/8.3/apache2/conf.d/99-nlab-opcache.ini > /dev/null <<'EOF'
+opcache.enable=1
+opcache.memory_consumption=128
+opcache.validate_timestamps=1
+opcache.revalidate_freq=0
+EOF
+```
+
+**O que faz**: garante comportamento equivalente de cache de bytecode no Apache, recarregando automaticamente ficheiros PHP alterados durante o desenvolvimento.
+
+---
+
+## 5. Instalação do MySQL 8.0
+
+O MySQL 8.0 está disponível nos repositórios oficiais do Ubuntu 22.04 e 24.04.
+
+```bash
+sudo apt install -y mysql-server mysql-client
+mysql --version
+```
+
+**O que faz**: instala o servidor e o cliente MySQL 8.0 para armazenar de forma persistente os registos da tabela `tarefas`.
+
+**Resultado esperado**: saída contendo `Ver 8.0.x`.
+
+---
+
+## 6. Instalação e Configuração do Redis 7.2
+
+Os repositórios padrão do Ubuntu 22.04 trazem o Redis 6.0 (e o 24.04 traz o Redis 7.0). Para aproximar ou igualar exactamente o **Redis 7.2** utilizado no `docker-compose.yml` (`redis:7.2-alpine`), adicione o repositório oficial da Redis (`packages.redis.io`).
+
+```bash
+curl -fsSL https://packages.redis.io/gpg | sudo gpg --dearmor -o /usr/share/keyrings/redis-archive-keyring.gpg
+sudo chmod 644 /usr/share/keyrings/redis-archive-keyring.gpg
+
+echo "deb [signed-by=/usr/share/keyrings/redis-archive-keyring.gpg] https://packages.redis.io/deb $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/redis.list
+
+sudo apt update
+sudo apt install -y redis-server redis-tools
+redis-server --version
+```
+
+**O que faz**: configura o repositório oficial da Redis e instala a série 7.x mais próxima/compatível (incluindo Redis 7.2 quando disponível para a distribuição).
+
+> **Alternativa caso o repositório externo esteja indisponível**: pode instalar a versão padrão do Ubuntu com `sudo apt install -y redis-server redis-tools`. O Laravel com `phpredis` funciona com Redis 6.0+, mas registe a versão obtida no relatório comparativo da monografia.
+
+### 6.1. Activar persistência AOF (equivalente a `--appendonly yes`)
+
+No `docker-compose.yml`, o serviço `redis` é iniciado com `redis-server --appendonly yes`. Para replicar o mesmo comportamento no Ubuntu:
+
+```bash
+sudo sed -i 's/^appendonly no/appendonly yes/' /etc/redis/redis.conf
+grep -E '^(bind|port|appendonly) ' /etc/redis/redis.conf
+```
+
+**O que faz**: activa a persistência *Append-Only File* e confirma que o Redis escuta em `127.0.0.1` na porta `6379`.
+
+**Resultado esperado**: `bind 127.0.0.1 -::1`, `port 6379` e `appendonly yes`.
+
+---
+
+## 7. Instalação do Composer 2.8
+
+No `docker/php/Dockerfile`, o projecto copia `composer:2.8`. Instale o Composer oficial e garanta a versão **2.8.x** para compatibilidade exacta:
+
+```bash
+cd ~
+curl -sS https://getcomposer.org/installer -o composer-setup.php
+EXPECTED_CHECKSUM="$(curl -sS https://composer.github.io/installer.sig)"
+ACTUAL_CHECKSUM="$(php -r "echo hash_file('sha384', 'composer-setup.php');")"
+
+if [ "$EXPECTED_CHECKSUM" != "$ACTUAL_CHECKSUM" ]; then
+  echo "ERRO: Assinatura do instalador Composer inválida!" >&2
+  rm -f composer-setup.php
+  exit 1
+fi
+
+sudo php composer-setup.php --install-dir=/usr/local/bin --filename=composer --version=2.8.6
+rm -f composer-setup.php
+composer --version
+```
+
+**O que faz**: descarrega o instalador oficial, verifica a integridade via SHA-384 e instala o Composer 2.8 globalmente em `/usr/local/bin/composer`.
+
+> **Nota**: se pretender outra revisão da série 2.8, consulte as versões disponíveis em `https://getcomposer.org/download/` e ajuste `--version=2.8.x` (ou execute `sudo composer self-update 2.8.6`).
+
+**Resultado esperado**: `Composer version 2.8.x ...`.
+
+---
+
+## 8. Instalação do Node.js 22 e npm
+
+O ficheiro `docker/node/Dockerfile` utiliza a imagem `FROM node:22-alpine`. Os repositórios padrão do Ubuntu não fornecem o Node.js 22, pelo que se utiliza o repositório oficial **NodeSource**.
+
+```bash
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt install -y nodejs
+node -v
+npm -v
+```
+
+**O que faz**: adiciona o repositório NodeSource para o ramo 22.x LTS e instala o `node` e o `npm` necessários para executar o **Vite 6** e o **Tailwind CSS 4** (`n-lab/package.json`).
+
+**Resultado esperado**: `v22.x.x` para o Node.js e `10.x.x` (ou superior) para o npm.
+
+---
+
+## 9. Activar e Iniciar os Serviços e o Módulo `rewrite` do Apache
+
+```bash
+# Activar módulo rewrite do Apache (obrigatório para as rotas amigáveis do Laravel)
+sudo a2enmod rewrite
+
+# Activar arranque automático e iniciar serviços
+sudo systemctl enable --now mysql
+sudo systemctl enable --now redis-server
+sudo systemctl enable --now apache2
+
+# Confirmar estado dos três serviços
+sudo systemctl status mysql redis-server apache2 --no-pager -l | grep -E '(●|Active:)'
+```
+
+**O que faz**: habilita o `mod_rewrite` no Apache, activa os serviços no boot e inicia imediatamente MySQL, Redis e Apache.
+
+**Resultado esperado**: os três serviços em estado `active (running)`.
+
+---
+
+## 10. Configuração do MySQL (`nlab_tarefas`)
+
+Use exactamente os mesmos parâmetros definidos em `docker-compose.yml`:
+- **Base de dados**: `nlab_tarefas`
+- **Utilizador**: `laravel`
+- **Palavra-passe**: `secret`
+- **Host (tradicional)**: `127.0.0.1`
+- **Porta**: `3306`
+
+Execute o cliente MySQL como `root` local e crie a base de dados e o utilizador:
+
+```bash
+sudo mysql <<'SQL'
+CREATE DATABASE IF NOT EXISTS nlab_tarefas
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+CREATE USER IF NOT EXISTS 'laravel'@'127.0.0.1' IDENTIFIED BY 'secret';
+CREATE USER IF NOT EXISTS 'laravel'@'localhost' IDENTIFIED BY 'secret';
+
+GRANT ALL PRIVILEGES ON nlab_tarefas.* TO 'laravel'@'127.0.0.1';
+GRANT ALL PRIVILEGES ON nlab_tarefas.* TO 'laravel'@'localhost';
+
+FLUSH PRIVILEGES;
+SQL
+```
+
+**O que faz**: cria a base de dados com codificação UTF-8 completa (`utf8mb4`), cria o utilizador `laravel` com acesso local (`127.0.0.1` e `localhost`) e aplica as permissões apenas à base de dados `nlab_tarefas`.
+
+> **Nota sobre fuso horário e autenticação**: o `docker-compose.yml` define `TZ: Europe/Lisbon` e `mysql_native_password`. No MySQL 8.0 do Ubuntu, o método padrão `caching_sha2_password` é totalmente suportado pelo `php8.3-mysql` (`pdo_mysql`). Caso encontre erros antigos de autenticação, pode ajustar o utilizador com `ALTER USER 'laravel'@'127.0.0.1' IDENTIFIED WITH mysql_native_password BY 'secret';`.
+
+Teste a autenticação do novo utilizador:
+
+```bash
+mysql -h 127.0.0.1 -P 3306 -u laravel -psecret -e "SHOW DATABASES LIKE 'nlab_tarefas';"
+```
+
+**Resultado esperado**: listagem contendo `nlab_tarefas`.
+
+---
+
+## 11. Configuração da Aplicação Laravel (`n-lab/`)
+
+### 11.1. Entrar no directório da aplicação
+
+Substitua `/caminho/para/projeto-docker-compose` pelo caminho absoluto onde clonou ou extraiu o projecto (exemplo: `/home/utilizador/projeto-docker-compose`):
+
+```bash
+PROJECT_DIR="/caminho/para/projeto-docker-compose"
+cd "$PROJECT_DIR/n-lab"
+```
+
+**O que faz**: define a variável de caminho absoluto reutilizada nos passos seguintes e entra na pasta `n-lab/`.
+
+### 11.2. Fazer cópia de segurança do `.env` existente (antes de alterar)
+
+**Nunca sobrescreva um ficheiro `.env` existente sem salvaguarda.**
+
+```bash
+# Se já existir um .env (por exemplo, configurado para Docker), crie cópia de segurança
+if [ -f .env ]; then
+  cp .env .env.docker.bak
+  echo "Cópia de segurança guardada em n-lab/.env.docker.bak"
+fi
+
+# Copiar o modelo .env.example para o ambiente tradicional
+cp .env.example .env
+```
+
+**O que faz**: preserva a configuração Docker (se existir) em `.env.docker.bak` antes de preparar o `.env` para o ambiente tradicional.
+
+> **Como restaurar o `.env` Docker mais tarde**:
+> ```bash
+> cd "$PROJECT_DIR/n-lab"
+> cp .env .env.tradicional.bak
+> cp .env.docker.bak .env
+> ```
+
+### 11.3. Ajustar o `.env` para o ambiente tradicional (`127.0.0.1`)
+
+No ambiente Docker, os hosts são os nomes dos serviços (`mysql_db` e `redis`). No ambiente tradicional, ambos correm na mesma máquina (`127.0.0.1`).
+
+Actualize apenas as linhas necessárias no `.env`:
+
+```bash
+sed -i 's/^APP_URL=.*/APP_URL=http:\/\/localhost:8080/' .env
+sed -i 's/^DB_HOST=.*/DB_HOST=127.0.0.1/' .env
+sed -i 's/^REDIS_HOST=.*/REDIS_HOST=127.0.0.1/' .env
+```
+
+Confirme os valores resultantes:
+
+```bash
+grep -E '^(APP_URL|DB_CONNECTION|DB_HOST|DB_PORT|DB_DATABASE|DB_USERNAME|DB_PASSWORD|SESSION_DRIVER|CACHE_STORE|QUEUE_CONNECTION|REDIS_CLIENT|REDIS_HOST|REDIS_PORT)=' .env
+```
+
+**Resultado esperado**:
+```env
+APP_URL=http://localhost:8080
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=nlab_tarefas
+DB_USERNAME=laravel
+DB_PASSWORD=secret
+SESSION_DRIVER=redis
+CACHE_STORE=redis
+QUEUE_CONNECTION=redis
+REDIS_CLIENT=phpredis
+REDIS_HOST=127.0.0.1
+REDIS_PORT=6379
+```
+
+### 11.4. Instalar dependências PHP com o Composer
+
+```bash
+composer install
+```
+
+**O que faz**: instala o Laravel 11 e todas as dependências declaradas em `n-lab/composer.json` dentro de `n-lab/vendor/`.
+
+### 11.5. Gerar a chave da aplicação (`APP_KEY`)
+
+Se `APP_KEY=` estiver vazio no ficheiro `.env`:
+
+```bash
+php artisan key:generate
+```
+
+**O que faz**: gera uma chave criptográfica segura para sessões e protecção CSRF do Laravel.
+
+### 11.6. Executar as migrações da base de dados (sem dados fictícios)
+
+```bash
+php artisan migrate
+```
+
+**O que faz**: cria a tabela `tarefas` (e demais tabelas estruturais de migração) no MySQL **sem** inserir dados de demonstração ou registos fictícios. O painel inicia com todos os contadores a `0`.
+
+> **Importante**: não execute `--seed`. O `DatabaseSeeder` e o `TarefaSeeder` deste projecto estão propositadamente vazios para garantir que apenas dados reais criados pelo utilizador sejam exibidos.
+
+### 11.7. Instalar dependências Node.js e compilar os recursos frontend (Vite)
+
+```bash
+npm install
+npm run build
+```
+
+**O que faz**: instala `vite`, `tailwindcss`, `@tailwindcss/vite`, `laravel-vite-plugin` e `axios` definidos em `n-lab/package.json` e compila os ficheiros CSS/JS para `n-lab/public/build/` (incluindo o manifesto usado pela directiva `@vite` no Blade).
+
+**Resultado esperado**: geração sem erros de `public/build/manifest.json` e dos activos CSS/JS.
+
+> **Opcional (modo de desenvolvimento com HMR)**: durante edições activas em `resources/css/app.css` ou `resources/js/app.js`, pode correr `npm run dev` num terminal separado (porta `5173`, conforme `n-lab/vite.config.js`). Para demonstração normal via Apache sem depender de um processo extra, `npm run build` é suficiente.
+
+### 11.8. Configurar permissões de ficheiros e directórios
+
+O utilizador do servidor Apache no Ubuntu é `www-data`. Pode reutilizar as mesmas regras do script `docker/php/fix-laravel-permissions.sh` ou aplicá-las explicitamente:
+
+```bash
+# Garante a existência dos directórios graváveis
+mkdir -p \
+  storage/app/public \
+  storage/framework/cache/data \
+  storage/framework/sessions \
+  storage/framework/views \
+  storage/logs \
+  bootstrap/cache
+
+# Define grupo www-data para permitir escrita pelo Apache e pelo utilizador actual
+sudo chgrp -R www-data storage bootstrap/cache
+sudo chmod -R ug+rwx storage bootstrap/cache
+
+# Permissões restritas para o ficheiro .env (leitura pelo proprietário e Apache)
+sudo chgrp www-data .env
+sudo chmod 640 .env
+
+# Opcional: garantir acesso de leitura do Apache aos directórios pai no Linux
+# (necessário apenas se o projecto estiver dentro de /home/<utilizador>)
+sudo chmod o+x "$(dirname "$PROJECT_DIR")" "$PROJECT_DIR" "$PROJECT_DIR/n-lab"
+```
+
+**O que faz**: permite que o Apache/PHP grave logs, views compiladas e cache sem conceder permissões inseguras `777`.
+
+> **Alternativa rápida**: se preferir utilizar o script já existente no projecto:
+> ```bash
+> sudo "$PROJECT_DIR/docker/php/fix-laravel-permissions.sh" "$PROJECT_DIR/n-lab"
+> ```
+> Nota: o script define o proprietário como `www-data:www-data`; se precisar de editar ficheiros ou correr comandos Artisan com o seu utilizador, adicione-o ao grupo `www-data` (`sudo usermod -aG www-data $USER`) ou utilize `sudo -u www-data php artisan ...`.
+
+---
+
+## 12. Configuração do VirtualHost Apache 2.4 (`http://localhost:8080`)
+
+### 12.1. Configurar o Apache para escutar na porta `8080`
+
+Adicione `Listen 8080` em `/etc/apache2/ports.conf` (caso ainda não exista):
+
+```bash
+grep -qxF 'Listen 8080' /etc/apache2/ports.conf || echo 'Listen 8080' | sudo tee -a /etc/apache2/ports.conf
+```
+
+**O que faz**: instrui o Apache a aceitar ligações HTTP na porta `8080`, mantendo o mesmo URL utilizado na arquitectura Docker Compose.
+
+### 12.2. Criar o ficheiro de VirtualHost `nlab-tarefas.conf`
+
+Substitua `/caminho/para/projeto-docker-compose` pelo caminho real (se manteve a variável `PROJECT_DIR` aberta no mesmo terminal, o comando abaixo substitui automaticamente):
+
+```bash
+sudo tee /etc/apache2/sites-available/nlab-tarefas.conf > /dev/null <<EOF
+<VirtualHost *:8080>
+    ServerName localhost
+    ServerAdmin webmaster@localhost
+
+    DocumentRoot ${PROJECT_DIR}/n-lab/public
+
+    <Directory ${PROJECT_DIR}/n-lab/public>
+        Options Indexes FollowSymLinks
+        AllowOverride All
+        Require all granted
+
+        <IfModule mod_rewrite.c>
+            RewriteEngine On
+            RewriteCond %{HTTP:Authorization} .
+            RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+            RewriteCond %{REQUEST_FILENAME} !-d
+            RewriteCond %{REQUEST_URI} (.+)/$
+            RewriteRule ^ %1 [L,R=301]
+            RewriteCond %{REQUEST_FILENAME} !-d
+            RewriteCond %{REQUEST_FILENAME} !-f
+            RewriteRule ^ index.php [L]
+        </IfModule>
+    </Directory>
+
+    # Bloqueia acesso directo a ficheiros ocultos (excepto .well-known)
+    <FilesMatch "^\.(?!well-known)">
+        Require all denied
+    </FilesMatch>
+
+    ErrorLog \${APACHE_LOG_DIR}/nlab_tarefas_error.log
+    CustomLog \${APACHE_LOG_DIR}/nlab_tarefas_access.log combined
+</VirtualHost>
+EOF
+```
+
+**O que faz**:
+- Aponta o `DocumentRoot` directamente para `n-lab/public`.
+- Activa `AllowOverride All` (respeita `n-lab/public/.htaccess`) e as regras `mod_rewrite` para o controlador frontal `index.php` do Laravel.
+- Integra o PHP 8.3 através do módulo `libapache2-mod-php8.3` instalado no passo 4.
+- Cria logs dedicados em `/var/log/apache2/nlab_tarefas_*.log`.
+
+### 12.3. Activar o site, validar a sintaxe e reiniciar o Apache
+
+```bash
+sudo a2ensite nlab-tarefas.conf
+sudo apache2ctl configtest
+sudo systemctl restart apache2
+```
+
+**O que faz**: activa o VirtualHost, valida toda a configuração do Apache antes de aplicar e reinicia o serviço.
+
+**Resultado esperado**: `Syntax OK` no `apache2ctl configtest`.
+
+---
+
+## 13. Execução, Verificação e Testes
+
+### 13.1. Limpar e actualizar caches do Laravel
+
+```bash
+cd "$PROJECT_DIR/n-lab"
+php artisan config:clear
+php artisan cache:clear
+php artisan route:list
+```
+
+**Resultado esperado**: listagem das rotas `tarefas.index`, `tarefas.create`, `tarefas.store`, `tarefas.show`, `tarefas.edit`, `tarefas.update`, `tarefas.destroy`, `tarefas.concluir` e `estado.servicos`.
+
+### 13.2. Verificar ligação ao MySQL
+
+```bash
+cd "$PROJECT_DIR/n-lab"
+php artisan migrate:status
+mysql -h 127.0.0.1 -u laravel -psecret -e "USE nlab_tarefas; SHOW TABLES;"
+```
+
+**Resultado esperado**: a migração `2025_01_01_000001_create_tarefas_table` deve aparecer como `Ran` e a tabela `tarefas` deve existir.
+
+### 13.3. Verificar ligação ao Redis
+
+```bash
+# 1. Teste directo ao servidor Redis
+redis-cli ping
+# Saída esperada: PONG
+
+# 2. Teste através do PHP (extensão phpredis)
+php -r '$r = new Redis(); $r->connect("127.0.0.1", 6379); echo $r->ping() . PHP_EOL;'
+# Saída esperada: 1 ou +PONG
+
+# 3. Teste integrado via Apache -> Laravel -> MySQL + Redis
+curl -s http://localhost:8080/estado-servicos
+# Saída esperada: {"mysql":"ok","redis":"PONG","cache_redis":"ok"}
+```
+
+### 13.4. Testar a aplicação no navegador
+
+Abra **`http://localhost:8080`** no navegador e execute os seguintes testes:
+
+1. **Estado inicial vazio**: confirme que os contadores apresentam `Total de tarefas: 0`, `Pendentes: 0`, `Concluídas: 0` e a mensagem *"Nenhuma tarefa encontrada. Crie a sua primeira tarefa."*
+2. **Criar tarefa**: clique em **Nova tarefa**, preencha título, descrição, prioridade e data limite, e clique em **Guardar**. Confirme a notificação de sucesso e o incremento dos contadores.
+3. **Listar e ver detalhes**: clique no título ou em **Ver** para abrir os detalhes reais carregados do MySQL.
+4. **Concluir / Reabrir**: alterne o estado da tarefa entre **Pendente** e **Concluída** e confirme a actualização dos contadores.
+5. **Editar tarefa**: clique em **Editar**, altere o título ou prioridade e clique em **Guardar**.
+6. **Pesquisar e filtrar**: teste o campo **Pesquisar** e os filtros de estado e prioridade.
+7. **Eliminar tarefa**: clique em **Eliminar**, confirme no modal e verifique que o registo desaparece da lista e os contadores diminuem.
+
+### 13.5. Confirmar que os registos foram realmente gravados no MySQL
+
+```bash
+mysql -h 127.0.0.1 -u laravel -psecret -e "USE nlab_tarefas; SELECT id, titulo, prioridade, concluida, data_limite, created_at FROM tarefas;"
+```
+
+**Resultado esperado**: exactamente as tarefas que criou através da interface web.
+
+### 13.6. Gerir (iniciar e parar) os serviços
+
+```bash
+# Parar os serviços do ambiente tradicional
+sudo systemctl stop apache2 mysql redis-server
+
+# Iniciar novamente
+sudo systemctl start mysql redis-server apache2
+
+# Reiniciar apenas o Apache após alterações no VirtualHost ou PHP
+sudo systemctl restart apache2
+```
+
+> **Persistência**: ao parar e reiniciar o serviço `mysql`, todos os registos permanecem guardados em `/var/lib/mysql/nlab_tarefas/` no disco local.
+
+---
+
+## 14. Resolução de Problemas Comuns
+
+| Sintoma | Causa provável | Solução |
+|---|---|---|
+| `403 Forbidden` ao abrir `http://localhost:8080` | Apache sem permissão de travessia em `/home/<utilizador>` ou `Require all granted` em falta | Execute `sudo chmod o+x` nos directórios pai até `n-lab/public` e confirme `apache2ctl configtest` |
+| `404 Not Found` em `/tarefas/create` | Módulo `rewrite` desactivado ou `AllowOverride All` ausente | Execute `sudo a2enmod rewrite && sudo systemctl restart apache2` e reveja o VirtualHost |
+| `500 Internal Server Error` ou tela branca | Falta de permissão em `storage/` ou `APP_KEY` vazia | Corrija permissões (secção 11.8), execute `php artisan key:generate` e leia `storage/logs/laravel.log` e `/var/log/apache2/nlab_tarefas_error.log` |
+| `SQLSTATE[HY000] [2002] Connection refused` | MySQL parado ou `DB_HOST` ainda definido como `mysql_db` | Confirme `sudo systemctl status mysql` e defina `DB_HOST=127.0.0.1` em `n-lab/.env` |
+| `SQLSTATE[HY000] [1045] Access denied for user 'laravel'` | Utilizador MySQL não criado ou palavra-passe diferente | Repita a secção 10 e teste com `mysql -h 127.0.0.1 -u laravel -psecret` |
+| `Connection refused [tcp://127.0.0.1:6379]` ou erro de sessão | Redis parado ou `REDIS_HOST` ainda definido como `redis` | Confirme `sudo systemctl status redis-server`, teste `redis-cli ping` e defina `REDIS_HOST=127.0.0.1` em `n-lab/.env` |
+| `Class "Redis" not found` | Extensão `php8.3-redis` não instalada/activada no Apache | Execute `sudo apt install -y php8.3-redis && sudo phpenmod redis && sudo systemctl restart apache2` |
+| `Vite manifest not found` | Faltam os activos compilados em `n-lab/public/build/` | Entre em `n-lab/` e execute `npm install && npm run build` |
+| Porta `8080`, `3306` ou `6379` já em uso | Containers Docker ainda em execução | Execute `docker compose down` na pasta `projeto-docker-compose/` ou verifique com `sudo ss -tulpn \| grep -E ':(8080\|3306\|6379)'` |
+
+---
+
+## 15. Comparação: Ambiente Tradicional vs. Docker Compose
+
+| Critério de Comparação | Ambiente Tradicional (Ubuntu Linux) | Ambiente Docker Compose (`docker-compose.yml`) |
+|---|---|---|
+| **Instalação inicial** | Manual: múltiplos comandos `apt`, PPAs (`ondrej/php`, NodeSource, Redis), SQL e VirtualHost | Automatizada: `docker compose up -d --build` |
+| **Tempo de preparação** | Maior (dependência de downloads, configuração de serviços e permissões no anfitrião) | Reduzido e previsível após o primeiro build |
+| **Reprodutibilidade** | Baixa a média (varia entre versões do Ubuntu, pacotes locais e bibliotecas do anfitrião) | Elevada (versões fixas em Dockerfiles e imagens) |
+| **Isolamento** | Baixo (PHP, Apache, MySQL, Redis e Node.js partilham o mesmo sistema operativo) | Alto (cada serviço corre no seu próprio container na rede `app-network`) |
+| **Conflitos de versão** | Frequentes quando existem vários projectos com versões diferentes de PHP ou Node.js | Praticamente eliminados |
+| **Consumo de recursos** | Menor overhead de memória/CPU (execução nativa no kernel sem camada de daemon/virtualização) | Ligeiramente superior (processos isolados, rede virtual e volume Docker) |
+| **Servidor web** | Apache 2.4 com `libapache2-mod-php8.3` | Nginx 1.27 (`nginx-server`) + PHP 8.3-FPM (`php-env`) + proxy `node.conf` |
+| **Base de dados e persistência** | MySQL 8.0 nativo em `/var/lib/mysql/` | MySQL 8.0 (`mysql-db`) com volume `mysql-data` ligado a `docker/mysql/dados/` |
+| **Administração MySQL** | Apenas CLI (`mysql`) ou instalação manual extra de ferramenta gráfica | `phpmyadmin` pré-configurado em `http://localhost:8082` |
+| **Redis** | `redis-server` nativo (`127.0.0.1:6379`, AOF activado manualmente) | `redis31` (`redis:7.2-alpine`, `--appendonly yes` automático) |
+| **Frontend (Vite / Node 22)** | Instalado no anfitrião via NodeSource; `npm run build` ou `npm run dev` manual | Container `node-dev` isolado com Vite HMR em `5173` / proxy `8081` |
+| **Portabilidade entre máquinas** | Requer repetir todo o guia em cada computador | Basta copiar o projecto e executar Docker Compose |
+| **Manutenção e remoção** | Desinstalar/reverter cada serviço e ficheiro de configuração manualmente | `docker compose down` pára e remove containers mantendo os dados |
