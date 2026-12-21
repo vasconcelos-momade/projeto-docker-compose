@@ -154,7 +154,32 @@ redis-server --version
 
 > **Alternativa caso o repositório externo esteja indisponível**: pode instalar a versão padrão do Ubuntu com `sudo apt install -y redis-server redis-tools`. O Laravel com `phpredis` funciona com Redis 6.0+, mas registe a versão obtida no relatório comparativo da monografia.
 
-### 6.1. Activar persistência AOF (equivalente a `--appendonly yes`)
+### 6.1. Configuração da chave GPG do repositório Redis
+
+Caso necessite apenas de configurar ou actualizar a chave de autenticação do repositório APT oficial da Redis (por exemplo, para corrigir o erro `NO_PUBKEY 1DAFBC586C45B649` após a rotação da chave), execute os comandos abaixo:
+
+```bash
+curl -fsSL https://packages.redis.io/keys/deb | sudo gpg --dearmor --yes -o /usr/share/keyrings/redis-archive-keyring.gpg
+
+sudo chmod 644 /usr/share/keyrings/redis-archive-keyring.gpg
+
+gpg --show-keys --with-fingerprint /usr/share/keyrings/redis-archive-keyring.gpg
+```
+
+**O que faz**:
+- O primeiro comando descarrega a chave pública oficial da Redis a partir de `https://packages.redis.io/keys/deb` e converte-a para um *keyring* GPG em `/usr/share/keyrings/redis-archive-keyring.gpg`.
+- O segundo comando define as permissões adequadas (`644`) para que o APT possa ler o ficheiro da chave.
+- O terceiro comando exibe a *fingerprint* da chave instalada para verificação.
+
+**Fingerprint esperada**:
+
+```text
+7D18B3118601AE8E7164060C1DAFBC586C45B649
+```
+
+> **Nota de segurança**: verifique sempre se a *fingerprint* exibida coincide exactamente com o valor acima **antes** de avançar com a actualização dos repositórios APT (`sudo apt update`). Estes comandos configuram apenas a autenticação do repositório — **não** instalam nem actualizam o Redis.
+
+### 6.2. Activar persistência AOF (equivalente a `--appendonly yes`)
 
 No `docker-compose.yml`, o serviço `redis` é iniciado com `redis-server --appendonly yes`. Para replicar o mesmo comportamento no Ubuntu:
 
