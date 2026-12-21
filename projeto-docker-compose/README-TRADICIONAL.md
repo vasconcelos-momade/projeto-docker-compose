@@ -160,7 +160,8 @@ No `docker-compose.yml`, o serviço `redis` é iniciado com `redis-server --appe
 
 ```bash
 sudo sed -i 's/^appendonly no/appendonly yes/' /etc/redis/redis.conf
-grep -E '^(bind|port|appendonly) ' /etc/redis/redis.conf
+
+sudo grep -E '^(bind|port|appendonly) ' /etc/redis/redis.conf
 ```
 
 **O que faz**: activa a persistência *Append-Only File* e confirma que o Redis escuta em `127.0.0.1` na porta `6379`.
