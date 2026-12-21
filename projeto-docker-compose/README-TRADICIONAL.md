@@ -383,6 +383,35 @@ composer install
 
 **O que faz**: instala o Laravel 11 e todas as dependências declaradas em `n-lab/composer.json` dentro de `n-lab/vendor/`.
 
+#### Correcção de permissões da pasta vendor do Composer
+
+Durante a instalação das dependências do Laravel, o Composer pode apresentar o erro `Permission denied` ao tentar escrever ficheiros dentro da pasta `vendor/composer/`. Isto pode acontecer quando alguns ficheiros foram criados por outro utilizador, por exemplo, durante a execução da aplicação através do Docker.
+
+Para corrigir o problema, primeiro aceda à pasta da aplicação Laravel:
+
+```bash
+cd /home/vasconcelos/develop/projeto-docker-compose/projeto-docker-compose/n-lab
+```
+
+Depois, execute:
+
+```bash
+sudo chown -R "$(id -u):$(id -g)" vendor
+chmod -R u+rwX vendor
+```
+
+Em seguida, execute novamente:
+
+```bash
+composer install
+```
+
+**Notas importantes**:
+- O comando `chown` altera o proprietário (utilizador e grupo) da pasta `vendor` para o utilizador actual (`$(id -u):$(id -g)`).
+- O comando `chmod` concede ao utilizador actual as permissões necessárias de leitura (`r`), escrita (`w`) e acesso/travessia de directórios (`X`).
+- Recomenda-se executar sempre o Composer como utilizador normal, **sem `sudo`**.
+- Esta correcção aplica-se especificamente ao ambiente tradicional no Ubuntu.
+
 ### 11.5. Gerar a chave da aplicação (`APP_KEY`)
 
 Se `APP_KEY=` estiver vazio no ficheiro `.env`:
