@@ -480,6 +480,45 @@ npm run build
 
 > **Nota importante**: não execute `npm install` nem `npm run build` com `sudo`, pois isso pode criar ficheiros pertencentes ao utilizador `root` e provocar novos problemas de permissões.
 
+**Erro de permissão no ficheiro package-lock.json**
+
+Durante a instalação das dependências, o comando `npm install` pode ainda falhar com o erro:
+
+`EACCES: permission denied, open '.../package-lock.json'`
+
+Isto ocorre quando o utilizador actual não possui permissões de escrita nos ficheiros `package.json` ou `package-lock.json`.
+
+Para corrigir as permissões desses ficheiros (sem apagar nem regenerar `package-lock.json`), execute:
+
+```bash
+cd ~/develop/projeto-docker-compose/projeto-docker-compose/n-lab
+
+sudo chown "$USER":"$USER" package.json package-lock.json
+
+chmod u+rw package.json package-lock.json
+```
+
+Se necessário, corrija também as permissões dos ficheiros gerados pela compilação do Vite:
+
+```bash
+sudo chown -R "$USER":"$USER" public/build
+chmod -R u+rwX public/build
+```
+
+**Resultado de validação observado**
+
+- O comando `npm install` ainda apresentou erro de permissão ao tentar abrir o ficheiro `package-lock.json`.
+- O comando `npm run build` foi concluído com sucesso.
+- Versão do Vite reportada: `6.4.6`.
+- `61` módulos transformados.
+- Ficheiros gerados:
+  - `public/build/manifest.json`
+  - `public/build/assets/app-BR5IHh-0.css`
+  - `public/build/assets/app-Bt3gUtvL.js`
+- Tempo de compilação: `2.69` segundos.
+
+> **Nota de rigor**: o sucesso de `npm run build` **não** significa que `npm install` tenha sido concluído com êxito. Os comandos de correcção de permissões acima são instruções de resolução de problemas e ainda não foi confirmado que tenham sido executados ou testados.
+
 ### 11.5. Gerar a chave da aplicação (`APP_KEY`)
 
 Se `APP_KEY=` estiver vazio no ficheiro `.env`:
