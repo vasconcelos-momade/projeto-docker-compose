@@ -893,3 +893,23 @@ namei -l "$PROJECT_DIR/n-lab/public/index.php"
 | **Frontend (Vite / Node 22)** | Instalado no anfitrião via NodeSource; `npm run build` ou `npm run dev` manual | Container `node-dev` isolado com Vite HMR em `5173` / proxy `8081` |
 | **Portabilidade entre máquinas** | Requer repetir todo o guia em cada computador | Basta copiar o projecto e executar Docker Compose |
 | **Manutenção e remoção** | Desinstalar/reverter cada serviço e ficheiro de configuração manualmente | `docker compose down` pára e remove containers mantendo os dados |
+
+---
+
+### 15. Parar os serviços do ambiente tradicional
+
+Estes comandos param os serviços Apache, MySQL e Redis no anfitrião Ubuntu. Isto é útil ao regressar ao ambiente Docker, pois ambos os ambientes podem utilizar as mesmas portas (`8080`, `3306` e `6379`).
+
+```bash
+sudo systemctl stop apache2
+sudo systemctl stop mysql
+sudo systemctl stop redis-server
+```
+
+Para confirmar que os três serviços foram parados, execute:
+
+```bash
+sudo systemctl status apache2 mysql redis-server --no-pager
+```
+
+O estado esperado é `inactive (dead)` para os três serviços.
