@@ -1,0 +1,2 @@
+# Directório reservado à persistência de dados do MySQL (container mysql-db).
+# O volume nomeado mysql-data no docker-compose.yml aponta para este directório.

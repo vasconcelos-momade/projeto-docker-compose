@@ -1,0 +1,6 @@
+{
+  "name": "Projeto Docker Compose — N-Lab",
+  "description": "Estrutura da Figura 17 com Docker Compose (6 serviços), aplicação Laravel + Blade Gestor de Tarefas em n-lab/ e exportação completa do projeto.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
