@@ -519,6 +519,51 @@ chmod -R u+rwX public/build
 
 > **Nota de rigor**: o sucesso de `npm run build` **não** significa que `npm install` tenha sido concluído com êxito. Os comandos de correcção de permissões acima são instruções de resolução de problemas e ainda não foi confirmado que tenham sido executados ou testados.
 
+**Causa identificada: package-lock.json pertence ao root**
+
+O diagnóstico real através de `ls -l` confirmou a origem exacta do erro:
+
+```text
+-rw-r--r-- 1 vasconcelos vasconcelos   346 Dec 21 19:37 package.json
+-rw-r--r-- 1 root        root        85801 Dec 21 21:07 package-lock.json
+drwxrwxr-x 12 vasconcelos vasconcelos 4096 Dec 21 23:43 node_modules
+```
+
+O ficheiro `package-lock.json` pertencia ao utilizador e grupo `root`, enquanto os comandos estavam a ser executados pelo utilizador `vasconcelos`. Por esse motivo, o `npm` não conseguia escrever no ficheiro de bloqueio e devolvia:
+
+`EACCES: permission denied, open '.../package-lock.json'`
+
+**Correcção específica recomendada**
+
+```bash
+cd ~/develop/projeto-docker-compose/projeto-docker-compose/n-lab
+
+sudo chown vasconcelos:vasconcelos package-lock.json
+
+ls -l package-lock.json
+```
+
+O comando `sudo chown vasconcelos:vasconcelos package-lock.json` altera o proprietário do ficheiro para `vasconcelos`, e `ls -l package-lock.json` verifica a correcção aplicada.
+
+Propriedade esperada após a correcção:
+
+```text
+-rw-r--r-- 1 vasconcelos vasconcelos ...
+```
+
+**Próximos passos de validação**
+
+```bash
+npm install
+npm run build
+```
+
+**Distinção dos factos**:
+- A causa foi **confirmada** pelo diagnóstico `ls -l` apresentado acima.
+- O comando específico de correcção de propriedade foi **recomendado**, mas ainda **não** foi confirmado como executado.
+- **Não** está confirmado que `npm install` tenha sido concluído com sucesso.
+- O `npm run build` observado anteriormente foi concluído com sucesso utilizando o Vite `6.4.6`, transformando `61` módulos.
+
 ### 11.5. Gerar a chave da aplicação (`APP_KEY`)
 
 Se `APP_KEY=` estiver vazio no ficheiro `.env`:
