@@ -140,7 +140,7 @@ mysql --version
 Os repositórios padrão do Ubuntu 22.04 trazem o Redis 6.0 (e o 24.04 traz o Redis 7.0). Para aproximar ou igualar exactamente o **Redis 7.2** utilizado no `docker-compose.yml` (`redis:7.2-alpine`), adicione o repositório oficial da Redis (`packages.redis.io`).
 
 ```bash
-curl -fsSL https://packages.redis.io/gpg | sudo gpg --dearmor -o /usr/share/keyrings/redis-archive-keyring.gpg
+curl -fsSL https://packages.redis.io/keys/deb | sudo gpg --dearmor --yes -o /usr/share/keyrings/redis-archive-keyring.gpg
 sudo chmod 644 /usr/share/keyrings/redis-archive-keyring.gpg
 
 echo "deb [signed-by=/usr/share/keyrings/redis-archive-keyring.gpg] https://packages.redis.io/deb $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/redis.list
