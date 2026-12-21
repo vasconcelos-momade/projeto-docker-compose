@@ -50,7 +50,8 @@ COPY --from=composer:2.8 /usr/bin/composer /usr/bin/composer
 
 # Script de correcção de permissões do Laravel
 COPY docker/php/fix-laravel-permissions.sh /usr/local/bin/fix-laravel-permissions.sh
-RUN chmod +x /usr/local/bin/fix-laravel-permissions.sh
+
+RUN chmod 755 /usr/local/bin/fix-laravel-permissions.sh
 
 WORKDIR /var/www/html
 
