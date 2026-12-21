@@ -1,6 +1,6 @@
 # Guia de Instalação Manual (Ambiente Tradicional — Ubuntu Linux sem Docker)
 
-Este documento descreve, passo a passo, como instalar, configurar, executar e testar a aplicação **Gestor de Tarefas** (`n-lab/`) directamente no **Ubuntu Linux** (testado como referência para **Ubuntu 22.04 LTS** e **Ubuntu 24.04 LTS**), **sem Docker nem Docker Compose**.
+Este documento descreve, passo a passo, como instalar, configurar, executar e testar a aplicação **Gestor de Tarefas** (`n-lab/`) directamente no **Ubuntu Linux** (referência: **Ubuntu 22.04 LTS** e **Ubuntu 24.04 LTS**), **sem Docker nem Docker Compose**.
 
 O objectivo é servir de base prática para a **comparação académica** entre a instalação tradicional directamente no sistema operativo anfitrião e a arquitectura em containers documentada em `README.md` e `docker-compose.yml`.
 
@@ -154,7 +154,7 @@ redis-server --version
 
 ### 6.1. Configuração da chave GPG do repositório Redis
 
-Caso necessite apenas de configurar ou actualizar a chave de autenticação do repositório APT oficial da Redis (por exemplo, para corrigir o erro `NO_PUBKEY 1DAFBC586C45B649` após a rotação da chave), execute os comandos abaixo:
+Caso necessite configurar ou actualizar a chave de autenticação do repositório APT oficial da Redis (por exemplo, para corrigir o erro `NO_PUBKEY 1DAFBC586C45B649`), execute os comandos abaixo:
 
 ```bash
 curl -fsSL https://packages.redis.io/keys/deb | sudo gpg --dearmor --yes -o /usr/share/keyrings/redis-archive-keyring.gpg
@@ -316,47 +316,35 @@ cd "$PROJECT_DIR/n-lab"
 
 ### 11.2. Fazer cópia de segurança do `.env` existente (antes de alterar)
 
-**Nunca sobrescreva um ficheiro `.env` ou uma cópia de segurança existente sem confirmação.**
-
-Identifique e preserve sempre ambos os ficheiros de salvaguarda ao alternar entre ambientes:
-- `.env.docker.bak`: configuração destinada ao ambiente **Docker Compose** (com `DB_HOST=mysql_db` e `REDIS_HOST=redis`).
-- `.env.tradicional.bak`: configuração destinada ao ambiente **tradicional** (com `DB_HOST=127.0.0.1` e `REDIS_HOST=127.0.0.1`).
+**Nunca sobrescreva um ficheiro `.env` ou um backup existente sem confirmação.** Preserve ambos os ficheiros ao alternar entre ambientes:
+- `.env.docker.bak`: configuração para **Docker Compose** (`DB_HOST=mysql_db`, `REDIS_HOST=redis`).
+- `.env.tradicional.bak`: configuração para o ambiente **tradicional** (`DB_HOST=127.0.0.1`, `REDIS_HOST=127.0.0.1`).
 
 ```bash
-# Preserva o .env actual em .env.docker.bak apenas se o backup ainda não existir
+# Guarda o .env actual em .env.docker.bak apenas se o backup ainda não existir
 if [ -f .env ] && [ ! -f .env.docker.bak ]; then
   cp .env .env.docker.bak
-  echo "Cópia de segurança criada em n-lab/.env.docker.bak"
-elif [ -f .env.docker.bak ]; then
-  echo "n-lab/.env.docker.bak já existe. Nenhuma sobrescrita realizada."
+  echo "Backup criado em n-lab/.env.docker.bak"
 fi
 
-# Copiar o modelo .env.example apenas se ainda não existir .env
+# Cria o .env a partir do modelo apenas se ainda não existir
 if [ ! -f .env ]; then
   cp .env.example .env
-else
-  echo "n-lab/.env já existe. Verifique antes de alterar para não perder a APP_KEY."
 fi
 ```
 
-**O que faz**: cria a salvaguarda da configuração Docker sem sobrescrever backups já existentes e evita substituir inadvertidamente um `.env` activo.
-
-> **Como alternar de volta para o Docker preservando ambas as configurações**:
+> **Alternar de volta para o Docker preservando ambas as configurações**:
 > ```bash
 > cd "$PROJECT_DIR/n-lab"
->
-> # Guardar a configuração tradicional sem sobrescrever um backup anterior
 > if [ ! -f .env.tradicional.bak ]; then
 >   cp .env .env.tradicional.bak
->   echo "Cópia de segurança criada em n-lab/.env.tradicional.bak"
+>   echo "Backup criado em n-lab/.env.tradicional.bak"
 > fi
->
-> # Restaurar o ambiente Docker apenas se o backup existir
 > if [ -f .env.docker.bak ]; then
 >   cp .env.docker.bak .env
 > fi
 > ```
-> Depois de restaurar ou alternar o `.env`, confirme sempre que a mesma `APP_KEY` foi mantida e reaplique/valide as permissões da secção 11.8.
+> Após alternar o `.env`, mantenha a mesma `APP_KEY` (secção 11.5) e confirme as permissões da secção 11.8.
 
 ### 11.3. Ajustar o `.env` para o ambiente tradicional (`127.0.0.1`)
 
@@ -401,178 +389,69 @@ composer install
 
 **O que faz**: instala o Laravel 11 e todas as dependências declaradas em `n-lab/composer.json` dentro de `n-lab/vendor/`.
 
-#### Correcção de permissões da pasta vendor do Composer
+#### Correcção de permissões da pasta `vendor` do Composer
 
-Durante a instalação das dependências do Laravel, o Composer pode apresentar o erro `Permission denied` ao tentar escrever ficheiros dentro da pasta `vendor/composer/`. Isto pode acontecer quando alguns ficheiros foram criados por outro utilizador, por exemplo, durante a execução da aplicação através do Docker.
-
-Para corrigir o problema, primeiro aceda à pasta da aplicação Laravel:
+Se `composer install` apresentar `Permission denied` ao escrever em `vendor/composer/` (comum quando os ficheiros foram criados por outro utilizador, por exemplo através do Docker), ajuste a propriedade e permissões no anfitrião Ubuntu:
 
 ```bash
-cd /home/vasconcelos/develop/projeto-docker-compose/projeto-docker-compose/n-lab
-```
-
-Depois, execute:
-
-```bash
+cd "$PROJECT_DIR/n-lab"
 sudo chown -R "$(id -u):$(id -g)" vendor
 chmod -R u+rwX vendor
-```
-
-Em seguida, execute novamente:
-
-```bash
 composer install
 ```
 
-**Notas importantes**:
-- O comando `chown` altera o proprietário (utilizador e grupo) da pasta `vendor` para o utilizador actual (`$(id -u):$(id -g)`).
-- O comando `chmod` concede ao utilizador actual as permissões necessárias de leitura (`r`), escrita (`w`) e acesso/travessia de directórios (`X`).
-- Recomenda-se executar sempre o Composer como utilizador normal, **sem `sudo`**.
-- Esta correcção aplica-se especificamente ao ambiente tradicional no Ubuntu.
+- `chown` atribui a pasta `vendor` ao utilizador e grupo actuais (`$(id -u):$(id -g)`).
+- `chmod u+rwX` concede leitura, escrita e travessia de directórios ao proprietário.
+- Execute sempre o Composer como utilizador normal, **sem `sudo`**.
 
-#### Correcção de permissões das pastas storage e bootstrap/cache
+#### Correcção de permissões das pastas `storage` e `bootstrap/cache`
 
-Após a instalação das dependências com `composer install`, o Laravel pode apresentar erros de permissão durante a execução de `php artisan package:discover`. Isso pode acontecer quando as pastas `storage` e `bootstrap/cache` foram anteriormente utilizadas pelo Docker e pertencem a outro utilizador.
-
-O erro pode indicar que o Laravel não consegue escrever no ficheiro `storage/logs/laravel.log` ou que a pasta `bootstrap/cache` não está disponível para escrita.
-
-Para corrigir o problema, aceda à pasta da aplicação:
+Se `composer install` ou `php artisan package:discover` falhar por falta de escrita em `storage/logs/laravel.log` ou `bootstrap/cache`:
 
 ```bash
-cd /home/vasconcelos/develop/projeto-docker-compose/projeto-docker-compose/n-lab
-```
-
-Execute os seguintes comandos:
-
-```bash
+cd "$PROJECT_DIR/n-lab"
 mkdir -p storage/logs bootstrap/cache
-
 sudo chown -R "$(id -u):$(id -g)" storage bootstrap/cache
-
 chmod -R u+rwX storage bootstrap/cache
-```
-
-Depois, execute novamente:
-
-```bash
 composer install
 ```
 
-**O que faz cada comando**:
-- `mkdir -p`: garante que os directórios necessários (`storage/logs` e `bootstrap/cache`) existem.
-- `chown`: atribui a propriedade desses directórios ao utilizador actual do Ubuntu (`$(id -u):$(id -g)`).
-- `chmod`: concede ao utilizador actual as permissões necessárias de leitura (`r`), escrita (`w`) e acesso/travessia de directórios (`X`).
-- `composer install`: volta a executar a geração do *autoload* e a descoberta de pacotes do Laravel (`package:discover`), sem necessidade de usar `sudo composer install`.
-
-**Notas importantes**:
-- Esta correcção destina-se ao ambiente tradicional no Ubuntu.
-- O problema é comum ao alternar entre o ambiente Docker e o ambiente tradicional, pois os ficheiros podem ter sido criados por um utilizador diferente.
+- `mkdir -p` garante a existência dos directórios necessários.
+- `chown` e `chmod u+rwX` devolvem propriedade e permissão de leitura/escrita/travessia ao utilizador actual.
 - Não utilize `chmod -R 777` nem execute `sudo composer install`.
 
-#### Correcção de permissões da pasta node_modules
+#### Correcção de permissões Node.js (`node_modules`, `package-lock.json` e `public/build`)
 
-Durante a execução de `npm install`, pode surgir o erro `EACCES: permission denied` quando ficheiros dentro da pasta `node_modules` pertencem a outro utilizador — por exemplo, após utilizar o ambiente Docker.
-
-Para corrigir o problema no ambiente tradicional do Ubuntu, execute os seguintes comandos:
+Se `npm install` apresentar `EACCES: permission denied` em `node_modules`, `package.json`, `package-lock.json` ou `public/build` (por exemplo, ficheiros pertencentes a `root` ou outro utilizador após execução no Docker), diagnostique as permissões e corrija apenas a propriedade sem apagar `package-lock.json` nem `node_modules`:
 
 ```bash
-cd ~/develop/projeto-docker-compose/projeto-docker-compose/n-lab
+cd "$PROJECT_DIR/n-lab"
 
+# Inspeccionar proprietário e permissões actuais
+ls -l package.json package-lock.json
+ls -ld node_modules public/build 2>/dev/null || true
+
+# Ajustar propriedade e permissões para o utilizador actual
 sudo chown -R "$USER":"$USER" node_modules
-
 chmod -R u+rwX node_modules
-```
-
-Em seguida, tente novamente a instalação das dependências e a compilação dos activos frontend:
-
-```bash
-npm install
-npm run build
-```
-
-**O que faz cada comando**:
-- `chown`: atribui a propriedade da pasta `node_modules` ao utilizador actual (`"$USER":"$USER"`).
-- `chmod`: concede ao proprietário permissões de leitura (`r`), escrita (`w`) e execução/travessia apropriada de directórios (`X`).
-- `npm install`: reinstala ou verifica as dependências Node.js do projecto.
-- `npm run build`: compila os activos frontend utilizando o Vite.
-
-> **Nota importante**: não execute `npm install` nem `npm run build` com `sudo`, pois isso pode criar ficheiros pertencentes ao utilizador `root` e provocar novos problemas de permissões.
-
-**Erro de permissão no ficheiro package-lock.json**
-
-Durante a instalação das dependências, o comando `npm install` pode ainda falhar com o erro:
-
-`EACCES: permission denied, open '.../package-lock.json'`
-
-Isto ocorre quando o utilizador actual não possui permissões de escrita nos ficheiros `package.json` ou `package-lock.json`.
-
-Para corrigir as permissões desses ficheiros (sem apagar nem regenerar `package-lock.json`), execute:
-
-```bash
-cd ~/develop/projeto-docker-compose/projeto-docker-compose/n-lab
 
 sudo chown "$USER":"$USER" package.json package-lock.json
-
 chmod u+rw package.json package-lock.json
-```
 
-Se necessário, corrija também as permissões dos ficheiros gerados pela compilação do Vite:
+# Apenas se a pasta public/build já existir com proprietário incorrecto
+if [ -d public/build ]; then
+  sudo chown -R "$USER":"$USER" public/build
+  chmod -R u+rwX public/build
+fi
 
-```bash
-sudo chown -R "$USER":"$USER" public/build
-chmod -R u+rwX public/build
-```
-
-**Resultado de validação observado**
-
-- O comando `npm install` ainda apresentou erro de permissão ao tentar abrir o ficheiro `package-lock.json`.
-- O comando `npm run build` foi concluído com sucesso.
-- Versão do Vite reportada: `6.4.6`.
-- `61` módulos transformados.
-- Ficheiros gerados:
-  - `public/build/manifest.json`
-  - `public/build/assets/app-BR5IHh-0.css`
-  - `public/build/assets/app-Bt3gUtvL.js`
-- Tempo de compilação: `2.69` segundos.
-
-**Causa identificada: package-lock.json pertence ao root**
-
-O diagnóstico real através de `ls -l` confirmou a origem exacta do erro:
-
-```text
--rw-r--r-- 1 vasconcelos vasconcelos   346 Dec 21 19:37 package.json
--rw-r--r-- 1 root        root        85801 Dec 21 21:07 package-lock.json
-drwxrwxr-x 12 vasconcelos vasconcelos 4096 Dec 21 23:43 node_modules
-```
-
-O ficheiro `package-lock.json` pertencia ao utilizador e grupo `root`, enquanto os comandos estavam a ser executados pelo utilizador `vasconcelos`. Por esse motivo, o `npm` não conseguia escrever no ficheiro de bloqueio e devolvia:
-
-`EACCES: permission denied, open '.../package-lock.json'`
-
-**Correcção específica recomendada**
-
-```bash
-cd ~/develop/projeto-docker-compose/projeto-docker-compose/n-lab
-
-sudo chown vasconcelos:vasconcelos package-lock.json
-
-ls -l package-lock.json
-```
-
-O comando `sudo chown vasconcelos:vasconcelos package-lock.json` altera o proprietário do ficheiro para `vasconcelos`, e `ls -l package-lock.json` verifica a correcção aplicada.
-
-Propriedade esperada após a correcção:
-
-```text
--rw-r--r-- 1 vasconcelos vasconcelos ...
-```
-
-**Próximos passos de validação**
-
-```bash
+# Repetir instalação e compilação frontend sem sudo
 npm install
 npm run build
 ```
+
+- `chown` atribui a propriedade ao utilizador actual (`"$USER":"$USER"`).
+- `chmod` concede leitura, escrita e travessia apropriada de directórios (`u+rwX` / `u+rw`).
+- **Não** execute `npm install` nem `npm run build` com `sudo`, pois isso cria ficheiros pertencentes a `root` e provoca novos erros `EACCES`.
 
 ### 11.5. Verificar/gerar a chave da aplicação (`APP_KEY`)
 
@@ -658,7 +537,7 @@ sudo -u www-data test -r .env \
 - `chmod 640` deve ser executado **antes** de `setfacl`, pois executar `chmod` depois pode alterar a máscara ACL efectiva e bloquear o acesso.
 - **Não utilize `chmod 777`.**
 - **Não remova a ACL do UID `82`** ao alternar entre o ambiente tradicional e o Docker Compose.
-- A ACL do ficheiro `.env` **não** substitui as permissões de travessia dos directórios pai (`/home/vasconcelos`, `develop`, `projeto-docker-compose` e `projeto-docker-compose/projeto-docker-compose`); mantenha as ACLs específicas documentadas na secção 14 (**Correcção de permissões de acesso ao projecto com ACL**), sem as substituir por permissões globais inseguras.
+- A ACL do ficheiro `.env` **não** substitui as permissões de travessia dos directórios pai até `n-lab/public`; mantenha as ACLs específicas descritas na secção 14.
 
 > **Alternativa rápida**: se preferir utilizar o script já existente no projecto:
 > ```bash
@@ -682,7 +561,7 @@ grep -qxF 'Listen 8080' /etc/apache2/ports.conf || echo 'Listen 8080' | sudo tee
 
 ### 12.2. Criar o ficheiro de VirtualHost `nlab-tarefas.conf`
 
-O comando abaixo utiliza `/home/vasconcelos/develop/projeto-docker-compose/projeto-docker-compose` através da variável `PROJECT_DIR` definida na secção 11.1 (se manteve a variável aberta no mesmo terminal, a substituição é automática):
+O comando abaixo utiliza o valor definido em `PROJECT_DIR` na secção 11.1 (se manteve a variável aberta no mesmo terminal, a substituição é automática):
 
 ```bash
 sudo tee /etc/apache2/sites-available/nlab-tarefas.conf > /dev/null <<EOF
@@ -810,20 +689,13 @@ mysql -h 127.0.0.1 -u laravel -psecret -e "USE nlab_tarefas; SELECT id, titulo, 
 
 **Resultado esperado**: exactamente as tarefas que criou através da interface web.
 
-### 13.6. Gerir (iniciar e parar) os serviços
+### 13.6. Reiniciar o Apache após alterações de configuração
 
 ```bash
-# Parar os serviços do ambiente tradicional
-sudo systemctl stop apache2 mysql redis-server
-
-# Iniciar novamente
-sudo systemctl start mysql redis-server apache2
-
-# Reiniciar apenas o Apache após alterações no VirtualHost ou PHP
 sudo systemctl restart apache2
 ```
 
-> **Persistência**: ao parar e reiniciar o serviço `mysql`, todos os registos permanecem guardados em `/var/lib/mysql/nlab_tarefas/` no disco local.
+> **Persistência**: os registos do MySQL permanecem guardados em `/var/lib/mysql/nlab_tarefas/` no disco local. Para parar, iniciar e alternar todos os serviços entre o ambiente tradicional e o Docker Compose, consulte a **secção 16**.
 
 ---
 
@@ -831,7 +703,7 @@ sudo systemctl restart apache2
 
 | Sintoma | Causa provável | Solução |
 |---|---|---|
-| `403 Forbidden` ao abrir `http://localhost:8080` | Apache sem permissão de travessia em `/home/vasconcelos` ou `Require all granted` em falta | Aplique as ACLs de travessia `setfacl -m u:www-data:--x` nos directórios pai (ver subsecção **Correcção de permissões de acesso ao projecto com ACL** abaixo) e confirme `apache2ctl configtest` |
+| `403 Forbidden` ao abrir `http://localhost:8080` | Apache sem permissão de travessia em `/home/<utilizador>` ou `Require all granted` em falta | Aplique as ACLs de travessia `setfacl -m u:www-data:--x` nos directórios pai (ver subsecção abaixo) e confirme `apache2ctl configtest` |
 | `404 Not Found` em `/tarefas/create` | Módulo `rewrite` desactivado ou `AllowOverride All` ausente | Execute `sudo a2enmod rewrite && sudo systemctl restart apache2` e reveja o VirtualHost |
 | `500 Internal Server Error` ou tela branca | Falta de permissão em `storage/`, `.env` ilegível pelo Apache ou `APP_KEY` vazia | Corrija permissões (secção 11.8), verifique `APP_KEY` (secção 11.5 — não gere nova chave se já existir uma válida) e leia `storage/logs/laravel.log` e `/var/log/apache2/nlab_tarefas_error.log` |
 | `No application encryption key has been specified` | `APP_KEY` vazia/ausente, Apache (`www-data`) sem leitura do `.env` ou falta de travessia nos directórios pai | Execute os comandos de diagnóstico da subsecção **Erro `No application encryption key has been specified`** abaixo antes de alterar a chave |
@@ -840,7 +712,7 @@ sudo systemctl restart apache2
 | `Connection refused [tcp://127.0.0.1:6379]` ou erro de sessão | Redis parado ou `REDIS_HOST` ainda definido como `redis` | Confirme `sudo systemctl status redis-server`, teste `redis-cli ping` e defina `REDIS_HOST=127.0.0.1` em `n-lab/.env` |
 | `Class "Redis" not found` | Extensão `php8.3-redis` não instalada/activada no Apache | Execute `sudo apt install -y php8.3-redis && sudo phpenmod redis && sudo systemctl restart apache2` |
 | `Vite manifest not found` | Faltam os activos compilados em `n-lab/public/build/` | Entre em `n-lab/` e execute `npm install && npm run build` |
-| Porta `8080`, `3306` ou `6379` já em uso | Containers Docker ainda em execução | Execute `docker compose down` (sem `-v`) na pasta `projeto-docker-compose/` ou verifique com `sudo ss -tulpn \| grep -E ':(8080\|3306\|6379)'` |
+| Porta `8080`, `3306` ou `6379` já em uso | Containers Docker ainda em execução ou outro serviço local a escutar | Pare o Docker com `docker compose down` (sem `-v`) ou verifique os processos com `sudo ss -tulpn '( sport = :8080 or sport = :3306 or sport = :6379 )'` |
 
 ### Erro `No application encryption key has been specified`
 
@@ -865,63 +737,45 @@ getfacl .env
 
 ### Correcção de permissões de acesso ao projecto com ACL
 
-**Problema observado**
+Quando o projecto Laravel está localizado dentro da pasta pessoal de um utilizador (por exemplo, `/home/<utilizador>/...` com permissões `drwxr-x---`), o Apache (`www-data`) pode devolver `403 Forbidden` por não conseguir atravessar os directórios pai até `n-lab/public`, mesmo com um VirtualHost sintacticamente válido.
 
-- O Apache executa sob o utilizador `www-data`.
-- O projecto Laravel encontra-se em `/home/vasconcelos/develop/projeto-docker-compose/projeto-docker-compose/n-lab`.
-- O directório `/home/vasconcelos` apresentava permissões `drwxr-x---`, impedindo o utilizador `www-data` de o atravessar.
-- O Apache devolveu `403 Forbidden` ao aceder a `http://localhost:8080/estado-servicos`.
-- A configuração do VirtualHost era sintacticamente válida e o `DocumentRoot` apontava para `n-lab/public`.
-- O utilitário `setfacl` já estava instalado em `/usr/bin/setfacl`.
-
-**Procedimento de correcção**
-
-Primeiro, confirme a disponibilidade do utilitário `setfacl`:
+**1. Verificar se `setfacl` está disponível**
 
 ```bash
 which setfacl
 ```
 
-De seguida, conceda ao utilizador `www-data` apenas permissão de travessia (`--x`) nos directórios pai até ao projecto:
+*(Caso não esteja instalado, instale o pacote `acl` com `sudo apt install -y acl`.)*
+
+**2. Conceder travessia (`--x`) nos directórios pai até ao projecto**
 
 ```bash
-sudo setfacl -m u:www-data:--x /home/vasconcelos
-
-sudo setfacl -m u:www-data:--x /home/vasconcelos/develop
-
-sudo setfacl -m u:www-data:--x /home/vasconcelos/develop/projeto-docker-compose
-
-sudo setfacl -m u:www-data:--x /home/vasconcelos/develop/projeto-docker-compose/projeto-docker-compose
+# Substitua ou acrescente directórios intermédios entre $HOME e $PROJECT_DIR, se existirem
+sudo setfacl -m u:www-data:--x "$HOME"
+sudo setfacl -m u:www-data:--x "$(dirname "$PROJECT_DIR")"
+sudo setfacl -m u:www-data:--x "$PROJECT_DIR"
 ```
 
-Estas entradas ACL permitem que o Apache atravesse os directórios pai para alcançar `n-lab/public`, sem conceder permissão geral de listagem do conteúdo desses directórios.
+Se existirem pastas intermédias adicionais entre `$HOME` e `$(dirname "$PROJECT_DIR")` (por exemplo, `$HOME/develop`), execute também `sudo setfacl -m u:www-data:--x <directório>` em cada uma delas. Estas entradas ACL permitem apenas travessia (`--x`), sem conceder listagem geral do conteúdo.
 
-Em seguida, conceda permissões de leitura e travessia à pasta pública do Laravel:
+**3. Conceder leitura e travessia à pasta pública do Laravel**
 
 ```bash
 sudo setfacl -R -m u:www-data:r-X "$PROJECT_DIR/n-lab/public"
 ```
 
-A permissão `r-X` concede leitura e travessia em directórios, aplicando permissão de execução apenas aos ficheiros que já sejam executáveis.
+A permissão `r-X` concede leitura e travessia em directórios, aplicando execução apenas a ficheiros que já sejam executáveis. *(Não utilize `chmod 777`.)*
 
-*(Não utilize `chmod 777` nem alargue permissões globais fora do necessário.)*
-
-**Comandos de validação**
-
-```bash
-sudo apache2ctl configtest
-sudo systemctl restart apache2
-
-curl -i http://localhost:8080/estado-servicos
-```
-
-Verifique também o caminho completo e as permissões herdadas até ao ponto de entrada do Laravel:
+**4. Validar configuração, permissões e acesso HTTP**
 
 ```bash
 namei -l "$PROJECT_DIR/n-lab/public/index.php"
+sudo apache2ctl configtest
+sudo systemctl restart apache2
+curl -i http://localhost:8080/estado-servicos
 ```
 
-**Resultado esperado**: o Apache consegue atravessar todos os directórios pai, ler o ficheiro `n-lab/public/index.php`, e o pedido HTTP a `http://localhost:8080/estado-servicos` deixa de devolver `403 Forbidden`.
+**Resultado esperado**: o Apache atravessa todos os directórios pai, lê `n-lab/public/index.php`, e o pedido HTTP deixa de devolver `403 Forbidden`.
 
 ---
 
@@ -949,7 +803,7 @@ namei -l "$PROJECT_DIR/n-lab/public/index.php"
 
 Estes procedimentos evitam conflitos nas portas `8080`, `3306` e `6379` ao alternar entre o ambiente tradicional no anfitrião Ubuntu e o ambiente Docker Compose.
 
-**Parar o ambiente tradicional antes de iniciar Docker Compose:**
+**Parar o ambiente tradicional (antes de iniciar o Docker Compose):**
 
 ```bash
 sudo systemctl stop apache2
@@ -961,12 +815,23 @@ sudo systemctl is-active apache2 mysql redis-server
 
 **Resultado esperado**: `inactive` nos três serviços.
 
-**Iniciar novamente o ambiente tradicional:**
+**Iniciar novamente o ambiente tradicional (após parar o Docker com `docker compose down`):**
 
 ```bash
 sudo systemctl start mysql
 sudo systemctl start redis-server
 sudo systemctl start apache2
+
+sudo systemctl is-active mysql redis-server apache2
+```
+
+**Resultado esperado**: `active` nos três serviços.
+
+**Reiniciar os serviços após alterações de configuração:**
+
+```bash
+sudo systemctl restart apache2
+sudo systemctl restart mysql redis-server
 ```
 
 > **Aviso de segurança de dados**: ao parar o ambiente Docker antes de voltar ao ambiente tradicional, utilize `docker compose down` **sem** a opção `-v`. **Não utilize `docker compose down -v`**, pois isso pode eliminar volumes de dados persistentes.
