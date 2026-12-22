@@ -1,8 +1,15 @@
 node_modules/
+vendor/
 build/
 dist/
 coverage/
 .DS_Store
+Thumbs.db
 *.log
+*.tmp
+*.swp
+*.bak
 .env*
 !.env.example
+projeto-docker-compose/docker/mysql/dados/*
+!projeto-docker-compose/docker/mysql/dados/.gitkeep
