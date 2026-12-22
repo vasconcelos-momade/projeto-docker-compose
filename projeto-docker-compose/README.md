@@ -1,6 +1,6 @@
 # Projeto Docker Compose — N-Lab (Gestor de Tarefas)
 
-Este projecto reproduz rigorosamente a estrutura de directórios e ficheiros apresentada na **Figura 17 da monografia** (*"Estrutura do Projeto Docker Compose"*), demonstrando a arquitectura com uma aplicação **Laravel + Blade** funcional de gestão de tarefas, **MySQL 8.0**, **Redis 7.2**, **Nginx**, **PHP-FPM 8.3**, **Node.js/Vite** e **phpMyAdmin**.
+Este projecto segue a estrutura da **Figura 17 da monografia** (*"Estrutura do Projeto Docker Compose"*). Usa **Laravel + Blade** (gestão de tarefas), **MySQL 8.0**, **Redis 7.2**, **Nginx**, **PHP-FPM 8.3**, **Node.js/Vite** e **phpMyAdmin**.
 
 ---
 
@@ -71,7 +71,7 @@ mkdir -p docker/mysql/dados
 docker compose config
 ```
 
-> **Nota para Windows (PowerShell)**: caso `${PWD}` não seja resolvido automaticamente na secção `volumes.mysql-data.driver_opts.device`, substitua o valor de `device` pelo caminho absoluto ou utilize o bind mount directo `./docker/mysql/dados:/var/lib/mysql` no serviço `mysql_db`.
+> **Windows (PowerShell)**: se `${PWD}` falhar em `volumes.mysql-data.driver_opts.device`, coloque o caminho absoluto em `device` ou troque para `./docker/mysql/dados:/var/lib/mysql` no serviço `mysql_db`.
 
 ### 2. Construir e iniciar os seis serviços
 
@@ -80,30 +80,30 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Confirme que `php-env`, `node-dev`, `nginx-server`, `mysql-db`, `phpmyadmin` e `redis31` aparecem com estado `Up` (e `healthy` para `mysql-db` e `redis31`).
+Verifique se `php-env`, `node-dev`, `nginx-server`, `mysql-db`, `phpmyadmin` e `redis31` estão `Up` (`mysql-db` e `redis31` devem aparecer como `healthy`).
 
 ### 3. Instalar dependências Laravel e preparar o ambiente
 
 ```bash
-# Copiar ficheiro de variáveis de ambiente
+# Cria o .env local a partir do modelo
 cp n-lab/.env.example n-lab/.env
 
-# Instalar dependências PHP (Composer) dentro do container php-env
+# Instala as dependências PHP do projecto
 docker exec -it php-env composer install
 
-# Gerar chave da aplicação
+# Gera a APP_KEY do Laravel
 docker exec -it php-env php artisan key:generate
 
-# Aplicar permissões da aplicação
+# Ajusta permissões das pastas onde o Laravel precisa de escrever
 docker exec -it php-env /usr/local/bin/fix-laravel-permissions.sh /var/www/html
 
-# Criar tabela tarefas na base de dados MySQL (sem dados fictícios)
+# Cria as tabelas no MySQL (sem dados de exemplo)
 docker exec -it php-env php artisan migrate
 ```
 
 ### 4. Compilar recursos frontend com Vite
 
-O container `node-dev` inicia automaticamente o servidor de desenvolvimento Vite na porta `5173` (e acessível via proxy Nginx em `http://localhost:8081`). Para gerar a compilação estática de produção:
+O `node-dev` já arranca o Vite na porta `5173` (também acessível em `http://localhost:8081`). Para gerar o build de produção:
 
 ```bash
 docker exec -it node-dev npm run build
@@ -121,7 +121,7 @@ docker exec -it node-dev npm run build
 | Vite HMR directo | `http://localhost:5173` |
 | phpMyAdmin | `http://localhost:8082` |
 
-**Credenciais MySQL de demonstração**:
+**Credenciais locais do MySQL**:
 - Servidor (no phpMyAdmin): `mysql_db`
 - Base de dados: `nlab_tarefas`
 - Utilizador: `laravel`
@@ -130,7 +130,7 @@ docker exec -it node-dev npm run build
 
 ---
 
-## Validação Obrigatória
+## Validação
 
 ### 1. Verificar árvore de directórios e caminhos
 
@@ -155,41 +155,41 @@ docker volume inspect mysql-data
 
 ### 4. Testar operações CRUD no Gestor de Tarefas
 
-Aceda a `http://localhost:8080` e execute:
+Abra `http://localhost:8080` e teste:
 1. **Criar**: clique em *Nova tarefa*, preencha título, descrição, prioridade e data limite.
-2. **Listar**: confirme a tarefa na tabela principal e nos contadores de resumo.
-3. **Pesquisar e filtrar**: utilize o campo de pesquisa e os filtros de estado/prioridade.
-4. **Concluir**: clique no botão de verificação da tarefa para alternar entre pendente e concluída.
-5. **Editar**: clique em *Editar*, altere o título/prioridade e guarde.
-6. **Eliminar**: clique em *Eliminar* e confirme a remoção.
+2. **Listar**: veja se a tarefa aparece na tabela e actualiza os contadores.
+3. **Pesquisar e filtrar**: use a pesquisa e os filtros de estado/prioridade.
+4. **Concluir**: marque a tarefa como concluída e volte a pendente.
+5. **Editar**: clique em *Editar*, mude o título ou prioridade e guarde.
+6. **Eliminar**: clique em *Eliminar* e confirme.
 
 ### 5. Confirmar persistência dos dados MySQL
 
 ```bash
-# Verificar ficheiros físicos criados em docker/mysql/dados/
+# Confirma que o MySQL gravou os ficheiros no anfitrião
 ls -la docker/mysql/dados/
 
-# Reiniciar todos os containers
+# Derruba e volta a subir os containers para testar a persistência
 docker compose down
 docker compose up -d
 
-# Confirmar que os registos permanecem intactos
+# Confirma que as tarefas continuam na base de dados
 docker exec mysql-db mysql -ularavel -psecret -e "USE nlab_tarefas; SELECT id, titulo, prioridade, concluida FROM tarefas;"
 ```
 
 ### 6. Verificar comunicação com Redis
 
 ```bash
-# Teste directo no container redis31
+# Verifica se o Redis responde
 docker exec redis31 redis-cli ping
-# Saída esperada: PONG
+# Esperado: PONG
 
-# Teste a partir do PHP/Laravel (extensão phpredis)
+# Testa a ligação ao Redis a partir do PHP (phpredis)
 docker exec php-env php -r '$r = new Redis(); $r->connect("redis", 6379); echo $r->ping() . PHP_EOL;'
 
-# Teste HTTP integrado via Nginx -> PHP-FPM -> MySQL + Redis
+# Testa a integração completa (Nginx, PHP, MySQL e Redis)
 curl -s http://localhost:8080/estado-servicos
-# Saída esperada: {"mysql":"ok","redis":"PONG","cache_redis":"ok"}
+# Esperado: {"mysql":"ok","redis":"PONG","cache_redis":"ok"}
 ```
 
 ### 7. Parar o ambiente
@@ -198,4 +198,4 @@ curl -s http://localhost:8080/estado-servicos
 docker compose down
 ```
 
-Os dados da base de dados MySQL permanecem guardados em `docker/mysql/dados/` e não são removidos por `docker compose down`.
+Os dados do MySQL ficam em `docker/mysql/dados/` e não são apagados por `docker compose down`.
