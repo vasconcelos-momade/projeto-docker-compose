@@ -1,15 +1,23 @@
+# Nome lógico do projecto Compose (agrupa containers, rede e volumes)
 name: projeto-docker-compose
 
 services:
+  # Executa a aplicação Laravel através do PHP-FPM e comunica com MySQL e Redis
   php-env:
+    # Constrói a imagem a partir do Dockerfile local
     build:
       context: .
       dockerfile: docker/php/Dockerfile
+    # Nome fixo do container (facilita logs e comandos docker exec)
     container_name: php-env
+    # Reinicia automaticamente se falhar, salvo quando parado manualmente
     restart: unless-stopped
+    # Directório inicial onde os comandos correm dentro do container
     working_dir: /var/www/html
+    # Liga o código do anfitrião ao container para reflectir alterações de imediato
     volumes:
       - ./n-lab:/var/www/html
+    # Variáveis de configuração do Laravel e das ligações ao MySQL e Redis
     environment:
       APP_ENV: local
       APP_DEBUG: "true"
@@ -25,14 +33,17 @@ services:
       CACHE_STORE: redis
       SESSION_DRIVER: redis
       QUEUE_CONNECTION: redis
+    # Só arranca depois de MySQL e Redis passarem no healthcheck
     depends_on:
       mysql_db:
         condition: service_healthy
       redis:
         condition: service_healthy
+    # Liga o container à rede partilhada para falar com os outros serviços pelo nome
     networks:
       - app-network
 
+  # Gere o frontend com Node.js e Vite (servidor de desenvolvimento e HMR)
   node:
     build:
       context: .
@@ -40,30 +51,38 @@ services:
     container_name: node-dev
     restart: unless-stopped
     working_dir: /var/www/html
+    # Partilha o código do projecto e mantém node_modules isolado dentro do container
     volumes:
       - ./n-lab:/var/www/html
       - /var/www/html/node_modules
+    # Expõe o servidor Vite no anfitrião (anfitrião:container)
     ports:
       - "5173:5173"
+    # Activa polling e acesso externo para o HMR funcionar em volumes montados
     environment:
       CHOKIDAR_USEPOLLING: "true"
       VITE_HOST: "0.0.0.0"
       VITE_PORT: "5173"
+    # Comando de arranque: instala node_modules se faltar e inicia o Vite
     command: sh -c "if [ ! -d node_modules ] || [ -z \"$$(ls -A node_modules 2>/dev/null)\" ]; then npm install; fi && npm run dev -- --host 0.0.0.0 --port 5173"
+    # Garante que o php-env inicia antes do node
     depends_on:
       - php-env
     networks:
       - app-network
 
+  # Servidor web: recebe pedidos do navegador, envia PHP ao PHP-FPM e faz proxy para o Vite
   nginx:
     build:
       context: .
       dockerfile: docker/nginx/Dockerfile
     container_name: nginx-server
     restart: unless-stopped
+    # 8080 serve a aplicação Laravel; 8081 faz proxy para o Vite
     ports:
       - "8080:80"
       - "8081:8081"
+    # Partilha o código e monta as configurações do Nginx em só leitura (:ro)
     volumes:
       - ./n-lab:/var/www/html
       - ./docker/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
@@ -74,21 +93,27 @@ services:
     networks:
       - app-network
 
+  # Armazena os dados da aplicação com persistência em disco
   mysql_db:
+    # Usa a imagem oficial do MySQL 8.0 em vez de construir localmente
     image: mysql:8.0
     container_name: mysql-db
     restart: unless-stopped
+    # Usa o plugin de autenticação clássico para compatibilidade com clientes PHP
     command: --default-authentication-plugin=mysql_native_password
     ports:
       - "3306:3306"
+    # Credenciais, base de dados criada no arranque e fuso horário
     environment:
       MYSQL_ROOT_PASSWORD: rootsecret
       MYSQL_DATABASE: nlab_tarefas
       MYSQL_USER: laravel
       MYSQL_PASSWORD: secret
       TZ: Europe/Lisbon
+    # Persiste os dados da base de dados no volume mysql-data
     volumes:
       - mysql-data:/var/lib/mysql
+    # Testa se o MySQL já aceita ligações (usado pelo depends_on com service_healthy)
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$${MYSQL_ROOT_PASSWORD} || exit 1"]
       interval: 10s
@@ -98,12 +123,14 @@ services:
     networks:
       - app-network
 
+  # Interface web para consultar e administrar a base de dados MySQL
   phpmyadmin:
     image: phpmyadmin/phpmyadmin:5.2
     container_name: phpmyadmin
     restart: unless-stopped
     ports:
       - "8082:80"
+    # Aponta para o serviço mysql_db e define o limite de importação de ficheiros SQL
     environment:
       PMA_HOST: mysql_db
       PMA_PORT: 3306
@@ -115,13 +142,16 @@ services:
     networks:
       - app-network
 
+  # Armazenamento em memória para cache, sessões e filas do Laravel
   redis:
     image: redis:7.2-alpine
     container_name: redis31
     restart: unless-stopped
+    # Activa persistência AOF para registar operações em disco
     command: ["redis-server", "--appendonly", "yes"]
     ports:
       - "6379:6379"
+    # Verifica se o Redis responde ao comando ping
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -131,11 +161,13 @@ services:
       - app-network
 
 networks:
+  # Rede bridge que permite aos serviços comunicarem entre si pelo nome do serviço
   app-network:
     driver: bridge
     name: app-network
 
 volumes:
+  # Volume que guarda os dados do MySQL em docker/mysql/dados/, mesmo ao recriar containers
   mysql-data:
     name: mysql-data
     driver: local
