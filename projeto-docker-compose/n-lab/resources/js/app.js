@@ -342,7 +342,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const dueEl = document.getElementById('task-detail-due');
         const completedWrap = document.getElementById('task-detail-completed-wrap');
         const completedEl = document.getElementById('task-detail-completed');
-        const editLink = document.getElementById('task-detail-edit-link');
         const loadingEl = document.getElementById('task-detail-loading');
         const contentEl = document.getElementById('task-detail-content');
         const errorEl = document.getElementById('task-detail-error');
@@ -365,7 +364,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 if (loadingEl) loadingEl.classList.remove('hidden');
                 if (contentEl) contentEl.classList.add('hidden');
-                if (editLink) editLink.classList.add('hidden');
 
                 try {
                     const resposta = await fetch(url, {
@@ -396,11 +394,6 @@ document.addEventListener('DOMContentLoaded', () => {
                         } else {
                             completedWrap.classList.add('hidden');
                         }
-                    }
-
-                    if (editLink && tarefa.urls && tarefa.urls.edit) {
-                        editLink.setAttribute('href', tarefa.urls.edit);
-                        editLink.classList.remove('hidden');
                     }
 
                     if (loadingEl) loadingEl.classList.add('hidden');
