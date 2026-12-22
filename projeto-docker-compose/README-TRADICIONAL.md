@@ -3,8 +3,8 @@
 ## 1. Pré-requisitos e actualização do sistema
 
 ```bash
-# Parar containers Docker activos para evitar conflitos nas portas 8080, 3306, 6379 e 5173
-docker compose down
+# Parar apenas os containers Docker activos, preservando containers, redes e volumes para retomar depois (evita conflitos nas portas 8080, 3306, 6379 e 5173)
+docker compose stop
 
 # Actualizar índices e pacotes do Ubuntu
 sudo apt update && sudo apt upgrade -y
@@ -371,8 +371,8 @@ if [ -f .env.docker.bak ]; then
   cp .env.docker.bak .env
 fi
 
-# Parar o Docker antes de voltar ao tradicional (nunca usar docker compose down -v)
-docker compose down
+# Parar os containers Docker preservando containers, redes e volumes antes de voltar ao tradicional (nunca usar docker compose down -v)
+docker compose stop
 
 # Iniciar novamente o ambiente tradicional
 sudo systemctl start mysql
